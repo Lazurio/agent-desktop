@@ -38,7 +38,10 @@ pub(crate) fn extras_menu_bars(deadline: Deadline) -> Result<Vec<AXElement>, Ada
         }
     }
     if bars.is_empty() {
-        crate::system::app::workspace_apps::require_complete(&inventory.skipped)?;
+        crate::system::app::workspace_apps::require_complete(
+            &inventory.skipped,
+            crate::system::app::workspace_apps::Wanted::Any,
+        )?;
     }
     Ok(bars)
 }
@@ -88,7 +91,10 @@ pub(crate) fn resolve_surface(
             }
         }
     }
-    crate::system::app::workspace_apps::require_complete(&inventory.skipped)?;
+    crate::system::app::workspace_apps::require_complete(
+        &inventory.skipped,
+        crate::system::app::workspace_apps::Wanted::Any,
+    )?;
     Err(AdapterError::new(
         ErrorCode::WindowNotFound,
         format!(

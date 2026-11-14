@@ -3,6 +3,7 @@ use agent_desktop_core::{
 };
 
 use crate::system::{app::workspace_apps, process::process_apps, window::window_inventory};
+use workspace_apps::Wanted;
 
 pub(crate) fn list_apps_complete_until(deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
     stabilize_apps_until(deadline, || capture_complete_apps(deadline))
@@ -63,7 +64,7 @@ pub(crate) fn list_apps_scoped_until(
 fn capture_complete_apps(deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
     ensure_before_deadline(deadline)?;
     let inventory = workspace_apps::list_apps_inventory_until(deadline)?;
-    workspace_apps::require_complete(&inventory.skipped)?;
+    workspace_apps::require_complete(&inventory.skipped, Wanted::Any)?;
     let apps =
         complete_apps_from_sources(Ok(inventory.apps), process_apps::list_apps_until(deadline))?;
     ensure_before_deadline(deadline)?;
@@ -101,12 +102,20 @@ pub(in crate::system) fn scoped_apps_from_sources(
     let workspace = workspace?;
     let apps = query.select(complete_apps_from_sources(Ok(workspace.apps), process)?);
     if apps.is_empty() {
-        workspace_apps::require_complete(&workspace.skipped)?;
+        workspace_apps::require_complete(&workspace.skipped, Wanted::from(query))?;
     }
     Ok(apps)
 }
 
+/// Retries `capture` as one inventory operation until two reads in a row agree.
 pub(in crate::system) fn stabilize_apps_until(
+    deadline: Deadline,
+    capture: impl FnMut() -> Result<Vec<AppInfo>, AdapterError>,
+) -> Result<Vec<AppInfo>, AdapterError> {
+    workspace_apps::inventory_operation(|| stabilize_apps(deadline, capture))
+}
+
+fn stabilize_apps(
     deadline: Deadline,
     mut capture: impl FnMut() -> Result<Vec<AppInfo>, AdapterError>,
 ) -> Result<Vec<AppInfo>, AdapterError> {
