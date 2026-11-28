@@ -53,6 +53,7 @@ pub(crate) struct FakeWorld {
     pub(crate) owners: Vec<((i32, i32), WindowOwner)>,
     pub(crate) foreign_grab: bool,
     pub(crate) owner_script: VecDeque<Option<WindowOwner>>,
+    pub(crate) move_on_hold: VecDeque<Option<(i16, i16)>>,
     sent: usize,
     held_keys: Vec<u8>,
     key_reads: VecDeque<[u8; 32]>,
@@ -94,6 +95,7 @@ impl FakeSink {
                 owners: Vec::new(),
                 foreign_grab: false,
                 owner_script: VecDeque::new(),
+                move_on_hold: VecDeque::new(),
                 sent: 0,
                 held_keys: Vec::new(),
                 key_reads: VecDeque::new(),
@@ -248,7 +250,11 @@ impl X11Sink for FakeSink {
     }
 
     fn hold_server(&mut self) -> Result<(), SinkError> {
-        self.world().events.push(Recorded::HoldServer);
+        let mut world = self.world();
+        world.events.push(Recorded::HoldServer);
+        if let Some(Some(at)) = world.move_on_hold.pop_front() {
+            world.at = at;
+        }
         Ok(())
     }
 
