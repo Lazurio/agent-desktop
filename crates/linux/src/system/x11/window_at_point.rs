@@ -8,9 +8,11 @@
 //! click to. The input region is the shape extension's, which is how the
 //! click-through agent cursor overlay (an empty input region) and other
 //! click-through overlays are passed over. A reparenting window manager puts
-//! the client inside a frame it owns; the owner is the first window at or
-//! below the hit that carries `WM_STATE` or `_NET_WM_PID`, read through XRes
-//! and then `_NET_WM_PID`, and its process instance comes from `/proc`.
+//! the client inside a frame it owns; the owner is the first window, at the hit
+//! or below it along the children that hold the point (the X server's
+//! `TranslateCoordinates`), that carries `WM_STATE` or `_NET_WM_PID`, read
+//! through XRes and then `_NET_WM_PID`, and its process instance comes from
+//! `/proc`.
 
 use agent_desktop_core::{AdapterError, Deadline, ErrorCode, Point, ProcessId, WindowOwner};
 use x11rb::protocol::shape::{ConnectionExt as _, SK};
@@ -73,7 +75,7 @@ fn read_owner(display: &str, pixel: (i32, i32)) -> Result<Option<WindowOwner>, A
     let Some(hit) = front_hit(&stack, pixel) else {
         return Ok(None);
     };
-    let client = client_window(&connection, hit, CLIENT_SEARCH_DEPTH).unwrap_or(hit);
+    let client = client_at(&connection, root, hit, pixel, CLIENT_SEARCH_DEPTH).unwrap_or(hit);
     let pid = super::resource_owner::pid(&connection, client)
         .or_else(|| wm_pid(&connection, client))
         .ok_or_else(unreadable)?;
@@ -150,18 +152,35 @@ fn stack_entry(connection: &RustConnection, window: Window) -> Option<StackEntry
     })
 }
 
-fn client_window(connection: &RustConnection, window: Window, depth: usize) -> Option<Window> {
-    if is_client(connection, window) {
-        return Some(window);
+/// The client window at `pixel`, from `window` down: only along the child the
+/// X server says holds the point, so a sibling beside the point never stands
+/// in for the window that receives the input.
+fn client_at(
+    connection: &RustConnection,
+    root: Window,
+    window: Window,
+    pixel: (i32, i32),
+    depth: usize,
+) -> Option<Window> {
+    let x = i16::try_from(pixel.0).ok()?;
+    let y = i16::try_from(pixel.1).ok()?;
+    let mut current = window;
+    for _ in 0..=depth {
+        if is_client(connection, current) {
+            return Some(current);
+        }
+        let child = connection
+            .translate_coordinates(root, current, x, y)
+            .ok()?
+            .reply()
+            .ok()?
+            .child;
+        if child == x11rb::NONE {
+            return None;
+        }
+        current = child;
     }
-    if depth == 0 {
-        return None;
-    }
-    let children = connection.query_tree(window).ok()?.reply().ok()?.children;
-    children
-        .iter()
-        .rev()
-        .find_map(|child| client_window(connection, *child, depth - 1))
+    None
 }
 
 fn is_client(connection: &RustConnection, window: Window) -> bool {

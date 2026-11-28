@@ -148,3 +148,74 @@ fn the_owner_of_a_mapped_window_is_its_process_and_an_overlay_is_passed_over() {
     connection.destroy_window(owned).unwrap();
     connection.sync().unwrap();
 }
+
+/// A frame with no owner of its own, as a reparenting window manager makes,
+/// holds two clients side by side; the right one is created last, so it is the
+/// topmost child. A point in the left client must read the left client, never
+/// the topmost sibling.
+#[test]
+#[ignore = "requires scripts/private-session.sh; maps windows on its private display"]
+fn the_owner_is_the_client_that_holds_the_point_not_a_sibling_above_it() {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{CreateWindowAux, PropMode, WindowClass};
+    use x11rb::wrapper::ConnectionExt as _;
+
+    let display = crate::system::x11::live_display::private_display();
+    let (connection, screen) = RustConnection::connect(Some(&display)).unwrap();
+    let root = connection.setup().roots[screen].root;
+    let pid_atom = connection
+        .intern_atom(false, b"_NET_WM_PID")
+        .unwrap()
+        .reply()
+        .unwrap()
+        .atom;
+    let create = |parent: Window, x: i16, y: i16, width: u16, height: u16| {
+        let window = connection.generate_id().unwrap();
+        connection
+            .create_window(
+                0,
+                window,
+                parent,
+                x,
+                y,
+                width,
+                height,
+                0,
+                WindowClass::INPUT_OUTPUT,
+                0,
+                &CreateWindowAux::new().override_redirect(1),
+            )
+            .unwrap();
+        window
+    };
+    let frame = create(root, 40, 40, 400, 200);
+    let left = create(frame, 0, 0, 200, 200);
+    let right = create(frame, 200, 0, 200, 200);
+    for client in [left, right] {
+        connection
+            .change_property32(
+                PropMode::REPLACE,
+                client,
+                pid_atom,
+                AtomEnum::CARDINAL,
+                &[std::process::id()],
+            )
+            .unwrap();
+        connection.map_window(client).unwrap();
+    }
+    connection.map_window(frame).unwrap();
+    connection.sync().unwrap();
+
+    let deadline = Deadline::after(5_000).unwrap();
+    let at_left = window_owner_at_point(&Point { x: 100.0, y: 100.0 }, deadline)
+        .unwrap()
+        .expect("the left client is at the point");
+    let at_right = window_owner_at_point(&Point { x: 340.0, y: 100.0 }, deadline)
+        .unwrap()
+        .expect("the right client is at the point");
+
+    assert_eq!(at_left.window_id, Some(format!("x11-{left}")));
+    assert_eq!(at_right.window_id, Some(format!("x11-{right}")));
+    connection.destroy_window(frame).unwrap();
+    connection.sync().unwrap();
+}
