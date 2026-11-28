@@ -219,3 +219,86 @@ fn the_owner_is_the_client_that_holds_the_point_not_a_sibling_above_it() {
     connection.destroy_window(frame).unwrap();
     connection.sync().unwrap();
 }
+
+/// While another client holds an active pointer grab with `owner_events`
+/// false, every pointer event goes to that client, not to the window at the
+/// point: the read fails, so the guard refuses. Once the grab ends, the window
+/// at the point is read again.
+#[test]
+#[ignore = "requires scripts/private-session.sh; maps windows on its private display"]
+fn an_active_pointer_grab_by_another_client_fails_the_read() {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{CreateWindowAux, GrabMode, PropMode, WindowClass};
+    use x11rb::wrapper::ConnectionExt as _;
+
+    let display = crate::system::x11::live_display::private_display();
+    let (target_connection, screen) = RustConnection::connect(Some(&display)).unwrap();
+    let root = target_connection.setup().roots[screen].root;
+    let pid_atom = target_connection
+        .intern_atom(false, b"_NET_WM_PID")
+        .unwrap()
+        .reply()
+        .unwrap()
+        .atom;
+    let target = target_connection.generate_id().unwrap();
+    target_connection
+        .create_window(
+            0,
+            target,
+            root,
+            40,
+            40,
+            200,
+            200,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            0,
+            &CreateWindowAux::new().override_redirect(1),
+        )
+        .unwrap();
+    target_connection
+        .change_property32(
+            PropMode::REPLACE,
+            target,
+            pid_atom,
+            AtomEnum::CARDINAL,
+            &[std::process::id()],
+        )
+        .unwrap();
+    target_connection.map_window(target).unwrap();
+    target_connection.sync().unwrap();
+
+    let (grabber, _) = RustConnection::connect(Some(&display)).unwrap();
+    let status = grabber
+        .grab_pointer(
+            false,
+            root,
+            EventMask::BUTTON_PRESS,
+            GrabMode::ASYNC,
+            GrabMode::ASYNC,
+            x11rb::NONE,
+            x11rb::NONE,
+            x11rb::CURRENT_TIME,
+        )
+        .unwrap()
+        .reply()
+        .unwrap()
+        .status;
+    assert_eq!(status, GrabStatus::SUCCESS);
+
+    let point = Point { x: 100.0, y: 100.0 };
+    let grabbed = window_owner_at_point(&point, Deadline::after(5_000).unwrap());
+    assert!(
+        grabbed.is_err(),
+        "a grab elsewhere must fail the read: {grabbed:?}"
+    );
+
+    grabber.ungrab_pointer(x11rb::CURRENT_TIME).unwrap();
+    grabber.sync().unwrap();
+    let released = window_owner_at_point(&point, Deadline::after(5_000).unwrap())
+        .unwrap()
+        .expect("the target is at the point once the grab ends");
+    assert_eq!(released.window_id, Some(format!("x11-{target}")));
+    target_connection.destroy_window(target).unwrap();
+    target_connection.sync().unwrap();
+}

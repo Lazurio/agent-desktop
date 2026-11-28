@@ -13,10 +13,18 @@
 //! `TranslateCoordinates`), that carries `WM_STATE` or `_NET_WM_PID`, read
 //! through XRes and then `_NET_WM_PID`, and its process instance comes from
 //! `/proc`.
+//!
+//! An active pointer grab sends every pointer event to the grabbing client,
+//! whatever window is under the point. The read first tries a grab of its own:
+//! when another client holds one, the receiver is not the window at the point,
+//! so the read fails and the guard refuses. A grab it gets is released at once.
 
 use agent_desktop_core::{AdapterError, Deadline, ErrorCode, Point, ProcessId, WindowOwner};
+use x11rb::connection::Connection as _;
 use x11rb::protocol::shape::{ConnectionExt as _, SK};
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, MapState, Window};
+use x11rb::protocol::xproto::{
+    AtomEnum, ConnectionExt, EventMask, GrabMode, GrabStatus, MapState, Window,
+};
 use x11rb::rust_connection::RustConnection;
 
 use super::stacking::bounded;
@@ -58,6 +66,12 @@ pub(crate) fn window_owner_at_point(
 
 fn read_owner(display: &str, pixel: (i32, i32)) -> Result<Option<WindowOwner>, AdapterError> {
     let (connection, root) = super::control_display::open(display).ok_or_else(unreadable)?;
+    if pointer_grabbed_elsewhere(&connection, root)? {
+        return Err(AdapterError::new(
+            ErrorCode::AppUnresponsive,
+            "Another client holds the pointer grab, so input would go to it, not to the window at the point",
+        ));
+    }
     let children = connection
         .query_tree(root)
         .map_err(|_| unreadable())?
@@ -91,6 +105,41 @@ fn read_owner(display: &str, pixel: (i32, i32)) -> Result<Option<WindowOwner>, A
         app_name: Some(facts.comm).filter(|name| !name.is_empty()),
         window_id: Some(format!("x11-{client}")),
     }))
+}
+
+/// Whether another client holds an active pointer grab. A grab of this
+/// connection's own is taken and released at once; X answers AlreadyGrabbed
+/// or Frozen while another client holds the pointer.
+fn pointer_grabbed_elsewhere(
+    connection: &RustConnection,
+    root: Window,
+) -> Result<bool, AdapterError> {
+    let status = connection
+        .grab_pointer(
+            false,
+            root,
+            EventMask::NO_EVENT,
+            GrabMode::ASYNC,
+            GrabMode::ASYNC,
+            x11rb::NONE,
+            x11rb::NONE,
+            x11rb::CURRENT_TIME,
+        )
+        .map_err(|_| unreadable())?
+        .reply()
+        .map_err(|_| unreadable())?
+        .status;
+    match status {
+        GrabStatus::SUCCESS => {
+            connection
+                .ungrab_pointer(x11rb::CURRENT_TIME)
+                .map_err(|_| unreadable())?;
+            connection.flush().map_err(|_| unreadable())?;
+            Ok(false)
+        }
+        GrabStatus::ALREADY_GRABBED | GrabStatus::FROZEN => Ok(true),
+        _ => Err(unreadable()),
+    }
 }
 
 /// The topmost viewable window whose input region holds `pixel`, from a
