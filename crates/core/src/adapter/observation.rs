@@ -321,6 +321,19 @@ pub trait ObservationOps: Send + Sync {
         let _ = (handle, point, deadline);
         Ok(())
     }
+
+    /// The top-level window that physical pointer input at `point` would
+    /// reach, and its owning process. `Ok(None)` means no application window
+    /// is there. An adapter that cannot tell keeps this default, and core
+    /// refuses target-guarded input rather than deliver it unchecked.
+    fn window_owner_at_point(
+        &self,
+        point: crate::Point,
+        deadline: Deadline,
+    ) -> Result<Option<crate::WindowOwner>, AdapterError> {
+        let _ = (point, deadline);
+        Err(AdapterError::not_supported("window_owner_at_point"))
+    }
 }
 
 #[cfg(test)]

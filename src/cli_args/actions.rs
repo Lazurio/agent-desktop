@@ -208,6 +208,12 @@ pub(crate) struct HoverArgs {
     pub xy: Option<String>,
     #[arg(
         long,
+        help = "Application whose window must be at every delivery point; nothing is sent when another app's window is there"
+    )]
+    #[serde(default)]
+    pub app: Option<String>,
+    #[arg(
+        long,
         help = "Reserved for compatibility; positive values are rejected in stateless mode (run hover, then `wait <ms>` instead)"
     )]
     pub duration: Option<u64>,
@@ -228,6 +234,12 @@ pub(crate) struct MouseMoveArgs {
         help = "Absolute coordinates as x,y; requires --headed; write a negative value with = (--xy=-100,50)"
     )]
     pub xy: String,
+    #[arg(
+        long,
+        help = "Application whose window must be at every delivery point; nothing is sent when another app's window is there"
+    )]
+    #[serde(default)]
+    pub app: Option<String>,
 }
 
 #[derive(Parser, Debug, Deserialize)]
@@ -238,6 +250,12 @@ pub(crate) struct MouseClickArgs {
         help = "Absolute coordinates as x,y; requires --headed; write a negative value with = (--xy=-100,50)"
     )]
     pub xy: String,
+    #[arg(
+        long,
+        help = "Application whose window must be at every delivery point; nothing is sent when another app's window is there"
+    )]
+    #[serde(default)]
+    pub app: Option<String>,
     #[arg(
         long,
         default_value = "left",
@@ -265,6 +283,12 @@ pub(crate) struct MousePointArgs {
         help = "Absolute coordinates as x,y; requires --headed; write a negative value with = (--xy=-100,50)"
     )]
     pub xy: String,
+    #[arg(
+        long,
+        help = "Application whose window must be at every delivery point; nothing is sent when another app's window is there"
+    )]
+    #[serde(default)]
+    pub app: Option<String>,
     #[arg(
         long,
         default_value = "left",

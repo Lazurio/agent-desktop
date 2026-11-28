@@ -198,22 +198,15 @@ fn forced_race_signal() -> AdapterError {
     AdapterError::new(ErrorCode::WindowNotFound, "forced test identity race")
 }
 
-/// Whether a handle is the desktop's foreground window right now.
+/// Whether a top-level handle is the desktop's foreground window right now,
+/// including when the foreground is one of its own child windows
+/// (`window_foreground`).
 pub(crate) fn is_foreground_window(handle: super::window_enum::WindowHandle) -> bool {
     #[cfg(all(test, target_os = "windows"))]
     if let Some(forced) = forced_foreground::current() {
         return forced == handle as isize;
     }
-    #[cfg(target_os = "windows")]
-    {
-        use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-        unsafe { GetForegroundWindow() == handle }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = handle;
-        false
-    }
+    super::window_foreground::is_foreground_root(handle)
 }
 
 /// Whether the handle or its root ancestor owns the desktop foreground.

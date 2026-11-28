@@ -191,6 +191,7 @@ fn ref_args(snapshot_id: String) -> HoverArgs {
         xy: None,
         duration_ms: None,
         timeout_ms: None,
+        app: None,
     }
 }
 
@@ -256,6 +257,7 @@ fn headed_xy_hover_never_steals_focus() {
             xy: Some((5.0, 6.0)),
             duration_ms: None,
             timeout_ms: None,
+            app: None,
         },
         &adapter,
         &CommandContext::default().with_headed(true),
@@ -375,6 +377,7 @@ fn transient_stale_ref_retries_then_succeeds_when_timeout_wired() {
             xy: None,
             duration_ms: None,
             timeout_ms: Some(5_000),
+            app: None,
         },
         &adapter,
         &CommandContext::default().with_headed(true),

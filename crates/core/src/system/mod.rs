@@ -24,5 +24,6 @@ pub(crate) mod window_focus;
 pub(crate) mod window_info;
 pub(crate) mod window_lookup;
 pub(crate) mod window_op;
+pub(crate) mod window_owner;
 pub(crate) mod window_readback;
 pub(crate) mod window_state;

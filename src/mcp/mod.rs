@@ -28,11 +28,18 @@ the guest's exit status. Read \
 desktop_skills_get with name \"desktop\" first for the observe-act loop, and with name \
 \"platform\" for what differs on this OS. The skills use CLI syntax: `agent-desktop snapshot \
 --app Finder` is desktop_snapshot with {\"app\": \"Finder\"}, and the input schema replaces \
---help. Global flags (--session, --agent-id, --headed, --wait-for, --trace) are fixed \
-by how this server was started and cannot be passed per call; desktop_sandbox_exec gets none of \
-them, so put the guest command's flags in its args. Refs such as @s8f3k2p9:e1 come from \
-desktop_snapshot and go stale when the UI changes: on STALE_REF or AMBIGUOUS_TARGET, snapshot \
-again. Repeat an action only when its disposition.retry is \"safe\".";
+--help. Global flags (--session, --agent-id, --headed, --require-target-for-coordinates, \
+--wait-for, --trace) are fixed by how this server was started and cannot be passed per call; \
+desktop_sandbox_exec gets none of them, so put the guest command's flags in its args. Refs such \
+as @s8f3k2p9:e1 come from desktop_snapshot and go stale when the UI changes: on STALE_REF or \
+AMBIGUOUS_TARGET, snapshot again. Prefer refs over screen coordinates. The tools that send the \
+real pointer to screen coordinates (desktop_mouse_click, desktop_mouse_move, desktop_mouse_wheel, \
+desktop_mouse_down, desktop_mouse_up, desktop_hover with xy, desktop_drag with from_xy or to_xy) \
+take app, the application whose window must be at every point: when another app's window covers \
+a point, nothing is sent and the call fails with POLICY_DENIED, so bring that app's window to the \
+front (desktop_focus_window) and try again. When this server runs with \
+--require-target-for-coordinates, such a call without app is refused. Repeat an action only when \
+its disposition.retry is \"safe\".";
 
 /// The `mcp` subcommand; it lives outside `Commands` because it serves commands rather than being one.
 pub(crate) fn command() -> Command {

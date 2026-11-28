@@ -10,6 +10,7 @@ pub struct MouseWheelArgs {
     pub dy: f64,
     pub dx: f64,
     pub modifiers: Vec<crate::Modifier>,
+    pub app: Option<String>,
 }
 
 pub fn execute(
@@ -19,6 +20,12 @@ pub fn execute(
 ) -> Result<Value, AppError> {
     crate::commands::point_resolve::require_cursor_policy(context, "mouse-wheel")?;
     crate::commands::point_resolve::require_pointer_capability(adapter)?;
+    let target = crate::commands::coordinate_target::coordinate_target(
+        args.app.as_deref(),
+        true,
+        "mouse-wheel",
+        context,
+    )?;
     if !args.x.is_finite() || !args.y.is_finite() || !args.dx.is_finite() || !args.dy.is_finite() {
         return Err(AppError::invalid_input(
             "mouse-wheel coordinates and line deltas must be finite numbers",
@@ -31,6 +38,12 @@ pub fn execute(
         y: args.y,
     };
     point.validate()?;
+    crate::commands::coordinate_target::require_target_at_points(
+        target,
+        &[&point],
+        adapter,
+        lease.deadline(),
+    )?;
     let result = crate::cursor_overlay::dispatch_mouse_event_with_cursor(
         adapter,
         context,

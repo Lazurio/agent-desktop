@@ -2,6 +2,7 @@ use crate::{
     AppError, DragParams,
     adapter::PlatformAdapter,
     commands::{
+        coordinate_target::{coordinate_target, require_target_at_points},
         helpers::{apply_post_action_wait, validate_post_action_wait},
         operation_response::operation_response,
         point_resolve::{PointResolveArgs, require_cursor_policy, require_pointer_capability},
@@ -41,6 +42,7 @@ pub struct DragArgs {
     pub drop_delay_ms: Option<u64>,
     pub timeout_ms: Option<u64>,
     pub wait_for_scope: WaitForScope,
+    pub app: Option<String>,
 }
 
 pub fn execute(
@@ -51,6 +53,12 @@ pub fn execute(
     require_cursor_policy(context, "drag")?;
     require_pointer_capability(adapter)?;
     validate_post_action_wait(context)?;
+    let target = coordinate_target(
+        args.app.as_deref(),
+        args.from.xy.is_some() || args.to.xy.is_some(),
+        "drag",
+        context,
+    )?;
     let deadline = point_deadline(args.timeout_ms)?;
     DragParams::validate_timing(args.duration_ms, args.drop_delay_ms, deadline)?;
     let from_args = PointResolveArgs {
@@ -122,6 +130,7 @@ pub fn execute(
             from.focused = focused;
             Ok((from, to, lease))
         })?;
+        require_target_at_points(target, &[&from.point, &to.point], adapter, deadline)?;
         ensure_point_deadline(
             deadline,
             Some(json!({

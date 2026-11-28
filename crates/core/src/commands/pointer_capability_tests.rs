@@ -59,6 +59,7 @@ fn a_headed_hover_is_refused_before_the_cursor_is_ever_moved() {
             xy: Some((10.0, 10.0)),
             duration_ms: None,
             timeout_ms: None,
+            app: None,
         },
         &adapter,
         &CommandContext::default().with_headed(true),
@@ -73,7 +74,11 @@ fn a_headed_hover_is_refused_before_the_cursor_is_ever_moved() {
 fn a_headed_mouse_move_is_refused_before_the_cursor_is_ever_moved() {
     let adapter = NoPointerAdapter::new();
     let error = mouse_move::execute(
-        mouse_move::MouseMoveArgs { x: 10.0, y: 10.0 },
+        mouse_move::MouseMoveArgs {
+            x: 10.0,
+            y: 10.0,
+            app: None,
+        },
         &adapter,
         &CommandContext::default().with_headed(true),
     )

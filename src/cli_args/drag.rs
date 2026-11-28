@@ -55,4 +55,10 @@ pub(crate) struct DragCliArgs {
     )]
     #[serde(default)]
     pub wait_for_scope: Option<WaitForScopeArg>,
+    #[arg(
+        long,
+        help = "Application whose window must be at every delivery point; nothing is sent when another app's window is there"
+    )]
+    #[serde(default)]
+    pub app: Option<String>,
 }

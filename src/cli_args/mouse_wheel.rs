@@ -18,6 +18,12 @@ pub(crate) struct MouseWheelArgs {
     pub y: f64,
     #[arg(
         long,
+        help = "Application whose window must be at every delivery point; nothing is sent when another app's window is there"
+    )]
+    #[serde(default)]
+    pub app: Option<String>,
+    #[arg(
+        long,
         allow_negative_numbers = true,
         help = "Vertical wheel lines; positive scrolls up, negative scrolls down (default -3 when --dx is absent, else 0)"
     )]
@@ -61,6 +67,7 @@ mod tests {
             dy,
             dx,
             modifiers: Vec::new(),
+            app: None,
         }
     }
 

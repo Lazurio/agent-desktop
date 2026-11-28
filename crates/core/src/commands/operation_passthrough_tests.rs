@@ -189,7 +189,11 @@ fn mouse_move_reports_pointer_target_and_request_coordinates() {
     };
 
     let value = crate::commands::mouse_move::execute(
-        MouseMoveArgs { x: 5.0, y: 6.0 },
+        MouseMoveArgs {
+            x: 5.0,
+            y: 6.0,
+            app: None,
+        },
         &adapter,
         &CommandContext::default().with_headed(true),
     )

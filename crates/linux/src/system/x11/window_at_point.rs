@@ -1,0 +1,205 @@
+//! The window at a screen point and the process that owns it, for the
+//! coordinate target guard. X11 only: a Wayland compositor does not tell a
+//! client which surface is under a point, and Xwayland sees only X clients,
+//! so on Wayland the read is unsupported and the guard refuses.
+//!
+//! The root's children are listed bottom to top, so the topmost viewable
+//! child whose input region holds the point is the window the server sends a
+//! click to. The input region is the shape extension's, which is how the
+//! click-through agent cursor overlay (an empty input region) and other
+//! click-through overlays are passed over. A reparenting window manager puts
+//! the client inside a frame it owns; the owner is the first window at or
+//! below the hit that carries `WM_STATE` or `_NET_WM_PID`, read through XRes
+//! and then `_NET_WM_PID`, and its process instance comes from `/proc`.
+
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode, Point, ProcessId, WindowOwner};
+use x11rb::protocol::shape::{ConnectionExt as _, SK};
+use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, MapState, Window};
+use x11rb::rust_connection::RustConnection;
+
+use super::stacking::bounded;
+use crate::system::display::display_server::{DisplayServer, session_server};
+use crate::tree::Extents;
+
+const CLIENT_SEARCH_DEPTH: usize = 3;
+const MAX_STACK: usize = 4_096;
+
+/// One child of the root as the guard reads it. `input` is the shape input
+/// region relative to the window's origin; `None` is the whole window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StackEntry {
+    pub(crate) window: Window,
+    pub(crate) viewable: bool,
+    pub(crate) bounds: Extents,
+    pub(crate) input: Option<Vec<Extents>>,
+}
+
+pub(crate) fn window_owner_at_point(
+    point: &Point,
+    deadline: Deadline,
+) -> Result<Option<WindowOwner>, AdapterError> {
+    let DisplayServer::X11(display) = session_server() else {
+        return Err(AdapterError::not_supported("window_owner_at_point"));
+    };
+    let pixel = crate::tree::hit_test::hit_guard::pixel(point.x, point.y)
+        .ok_or_else(|| AdapterError::new(ErrorCode::InvalidArgs, "The point is out of range"))?;
+    let read_deadline = super::stacking::capped(deadline)
+        .ok_or_else(|| AdapterError::timeout("No time was left to read the window at the point"))?;
+    bounded(
+        read_deadline,
+        Err(AdapterError::timeout(
+            "The X server did not say which window is at the point in time",
+        )),
+        move || read_owner(&display, pixel),
+    )
+}
+
+fn read_owner(display: &str, pixel: (i32, i32)) -> Result<Option<WindowOwner>, AdapterError> {
+    let (connection, root) = super::control_display::open(display).ok_or_else(unreadable)?;
+    let children = connection
+        .query_tree(root)
+        .map_err(|_| unreadable())?
+        .reply()
+        .map_err(|_| unreadable())?
+        .children;
+    if children.len() > MAX_STACK {
+        return Err(unreadable());
+    }
+    let stack = children
+        .iter()
+        .map(|window| stack_entry(&connection, *window))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(unreadable)?;
+    let Some(hit) = front_hit(&stack, pixel) else {
+        return Ok(None);
+    };
+    let client = client_window(&connection, hit, CLIENT_SEARCH_DEPTH).unwrap_or(hit);
+    let pid = super::resource_owner::pid(&connection, client)
+        .or_else(|| wm_pid(&connection, client))
+        .ok_or_else(unreadable)?;
+    let facts = crate::system::process::process_facts::read(pid).ok_or_else(|| {
+        AdapterError::new(
+            ErrorCode::AppUnresponsive,
+            "The process that owns the window at the point could not be read",
+        )
+    })?;
+    Ok(Some(WindowOwner {
+        pid: ProcessId::new(pid),
+        process_instance: Some(facts.instance),
+        app_name: Some(facts.comm).filter(|name| !name.is_empty()),
+        window_id: Some(format!("x11-{client}")),
+    }))
+}
+
+/// The topmost viewable window whose input region holds `pixel`, from a
+/// stack listed bottom to top.
+pub(crate) fn front_hit(stack: &[StackEntry], pixel: (i32, i32)) -> Option<Window> {
+    stack
+        .iter()
+        .rev()
+        .find(|entry| entry.viewable && takes_input_at(entry, pixel))
+        .map(|entry| entry.window)
+}
+
+fn takes_input_at(entry: &StackEntry, pixel: (i32, i32)) -> bool {
+    use crate::tree::hit_test::hit_guard::admits;
+    if !admits(entry.bounds, pixel) {
+        return false;
+    }
+    let local = (pixel.0 - entry.bounds.x, pixel.1 - entry.bounds.y);
+    entry
+        .input
+        .as_ref()
+        .is_none_or(|region| region.iter().any(|rect| admits(*rect, local)))
+}
+
+fn stack_entry(connection: &RustConnection, window: Window) -> Option<StackEntry> {
+    let attributes = connection
+        .get_window_attributes(window)
+        .ok()?
+        .reply()
+        .ok()?;
+    let geometry = connection.get_geometry(window).ok()?.reply().ok()?;
+    let border = i32::from(geometry.border_width);
+    let input = connection
+        .shape_get_rectangles(window, SK::INPUT)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .map(|reply| {
+            reply
+                .rectangles
+                .iter()
+                .map(|rect| Extents {
+                    x: i32::from(rect.x) + border,
+                    y: i32::from(rect.y) + border,
+                    width: i32::from(rect.width),
+                    height: i32::from(rect.height),
+                })
+                .collect()
+        });
+    Some(StackEntry {
+        window,
+        viewable: attributes.map_state == MapState::VIEWABLE,
+        bounds: Extents {
+            x: i32::from(geometry.x),
+            y: i32::from(geometry.y),
+            width: i32::from(geometry.width) + 2 * border,
+            height: i32::from(geometry.height) + 2 * border,
+        },
+        input,
+    })
+}
+
+fn client_window(connection: &RustConnection, window: Window, depth: usize) -> Option<Window> {
+    if is_client(connection, window) {
+        return Some(window);
+    }
+    if depth == 0 {
+        return None;
+    }
+    let children = connection.query_tree(window).ok()?.reply().ok()?.children;
+    children
+        .iter()
+        .rev()
+        .find_map(|child| client_window(connection, *child, depth - 1))
+}
+
+fn is_client(connection: &RustConnection, window: Window) -> bool {
+    has_property(connection, window, b"WM_STATE") || wm_pid(connection, window).is_some()
+}
+
+fn has_property(connection: &RustConnection, window: Window, name: &[u8]) -> bool {
+    let Some(atom) = intern(connection, name) else {
+        return false;
+    };
+    connection
+        .get_property(false, window, atom, AtomEnum::ANY, 0, 0)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .is_some_and(|reply| reply.type_ != u32::from(AtomEnum::NONE))
+}
+
+fn wm_pid(connection: &RustConnection, window: Window) -> Option<u32> {
+    let atom = intern(connection, b"_NET_WM_PID")?;
+    let reply = connection
+        .get_property(false, window, atom, AtomEnum::CARDINAL, 0, 1)
+        .ok()?
+        .reply()
+        .ok()?;
+    reply.value32()?.next().filter(|pid| *pid != 0)
+}
+
+fn intern(connection: &RustConnection, name: &[u8]) -> Option<u32> {
+    Some(connection.intern_atom(true, name).ok()?.reply().ok()?.atom).filter(|atom| *atom != 0)
+}
+
+fn unreadable() -> AdapterError {
+    AdapterError::new(
+        ErrorCode::AppUnresponsive,
+        "The X server could not say which window is at the point",
+    )
+}
+
+#[cfg(test)]
+#[path = "window_at_point_tests.rs"]
+mod tests;

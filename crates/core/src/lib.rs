@@ -140,6 +140,7 @@ pub use system::surface_info::SurfaceInfo;
 pub use system::window_filter::WindowFilter;
 pub use system::window_info::WindowInfo;
 pub use system::window_op::WindowOp;
+pub use system::window_owner::WindowOwner;
 pub use system::window_readback::WindowReadback;
 pub use system::window_state::WindowState;
 pub use trace::trace_sanitize::sanitize_trace_value;

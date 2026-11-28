@@ -66,6 +66,9 @@ fn recovery_for_code(
     let process_exited = details
         .and_then(|details| details.get("process_state"))
         .is_some_and(|state| state == "exited");
+    let point_covered = details
+        .and_then(|details| details.get("cause"))
+        .is_some_and(|cause| cause == "point_owned_by_another_app");
     match code {
         ErrorCode::StaleRef if process_exited => Some(RecoveryHint {
             strategy: "inspect_state_then_retry_original".into(),
@@ -75,6 +78,12 @@ fn recovery_for_code(
         }),
         ErrorCode::StaleRef | ErrorCode::SnapshotNotFound => Some(RecoveryHint {
             strategy: "refresh_snapshot_then_retry_original".into(),
+            retryable: true,
+            requires_fresh_snapshot: true,
+            retry_after_ms: None,
+        }),
+        ErrorCode::PolicyDenied if point_covered => Some(RecoveryHint {
+            strategy: "inspect_state_then_retry_original".into(),
             retryable: true,
             requires_fresh_snapshot: true,
             retry_after_ms: None,
