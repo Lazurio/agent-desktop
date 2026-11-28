@@ -18,6 +18,11 @@
 //! whatever window is under the point. The read first tries a grab of its own:
 //! when another client holds one, the receiver is not the window at the point,
 //! so the read fails and the guard refuses. A grab it gets is released at once.
+//!
+//! This read is the guard's check before delivery. The input worker repeats
+//! it on its own connection while it holds the X server (`owner_on`), right
+//! before each event that picks a receiver, so no other client can grab the
+//! pointer or restack windows between that read and the event.
 
 use agent_desktop_core::{AdapterError, Deadline, ErrorCode, Point, ProcessId, WindowOwner};
 use x11rb::connection::Connection as _;
@@ -66,11 +71,27 @@ pub(crate) fn window_owner_at_point(
 
 fn read_owner(display: &str, pixel: (i32, i32)) -> Result<Option<WindowOwner>, AdapterError> {
     let (connection, root) = super::control_display::open(display).ok_or_else(unreadable)?;
-    if pointer_grabbed_elsewhere(&connection, root)? {
-        return Err(AdapterError::new(
-            ErrorCode::AppUnresponsive,
-            "Another client holds the pointer grab, so input would go to it, not to the window at the point",
-        ));
+    owner_on(&connection, root, pixel, GrabProbe::Probe)
+}
+
+/// Whether a read first checks that no other client holds the pointer grab.
+/// While a button this engine pressed is held, the X server's own grab for
+/// that press is active, so the probe would always fail and is skipped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GrabProbe {
+    Probe,
+    Skip,
+}
+
+/// The owner of the window at `pixel`, read on `connection`.
+pub(crate) fn owner_on(
+    connection: &RustConnection,
+    root: Window,
+    pixel: (i32, i32),
+    probe: GrabProbe,
+) -> Result<Option<WindowOwner>, AdapterError> {
+    if probe == GrabProbe::Probe && pointer_grabbed_elsewhere(connection, root)? {
+        return Err(grabbed_elsewhere());
     }
     let children = connection
         .query_tree(root)
@@ -83,15 +104,15 @@ fn read_owner(display: &str, pixel: (i32, i32)) -> Result<Option<WindowOwner>, A
     }
     let stack = children
         .iter()
-        .map(|window| stack_entry(&connection, *window))
+        .map(|window| stack_entry(connection, *window))
         .collect::<Option<Vec<_>>>()
         .ok_or_else(unreadable)?;
     let Some(hit) = front_hit(&stack, pixel) else {
         return Ok(None);
     };
-    let client = client_at(&connection, root, hit, pixel, CLIENT_SEARCH_DEPTH).unwrap_or(hit);
-    let pid = super::resource_owner::pid(&connection, client)
-        .or_else(|| wm_pid(&connection, client))
+    let client = client_at(connection, root, hit, pixel, CLIENT_SEARCH_DEPTH).unwrap_or(hit);
+    let pid = super::resource_owner::pid(connection, client)
+        .or_else(|| wm_pid(connection, client))
         .ok_or_else(unreadable)?;
     let facts = crate::system::process::process_facts::read(pid).ok_or_else(|| {
         AdapterError::new(
@@ -259,6 +280,13 @@ fn wm_pid(connection: &RustConnection, window: Window) -> Option<u32> {
 
 fn intern(connection: &RustConnection, name: &[u8]) -> Option<u32> {
     Some(connection.intern_atom(true, name).ok()?.reply().ok()?.atom).filter(|atom| *atom != 0)
+}
+
+fn grabbed_elsewhere() -> AdapterError {
+    AdapterError::new(
+        ErrorCode::AppUnresponsive,
+        "Another client holds the pointer grab, so input would go to it, not to the window at the point",
+    )
 }
 
 fn unreadable() -> AdapterError {

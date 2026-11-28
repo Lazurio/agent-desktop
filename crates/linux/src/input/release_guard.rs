@@ -62,6 +62,10 @@ impl<'a> ReleaseGuard<'a> {
         self.state.delivered()
     }
 
+    pub(crate) fn held_buttons(&self) -> &[u8] {
+        &self.held.buttons
+    }
+
     pub(crate) fn touched(&self) -> &HeldInput {
         &self.touched
     }

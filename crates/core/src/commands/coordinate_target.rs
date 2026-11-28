@@ -46,15 +46,18 @@ pub(crate) fn coordinate_target<'a>(
 
 /// Refuses, with nothing delivered, unless the top-level window at every
 /// point belongs to `target`. A platform that cannot tell the owner refuses
-/// too. No target means no check.
+/// too. No target means no check. Returns the owners it verified, which the
+/// caller puts on the lease (`InteractionLease::with_verified_receivers`) so
+/// an adapter that can re-read the window while it delivers holds the input
+/// to them.
 pub(crate) fn require_target_at_points(
     target: Option<CoordinateTarget<'_>>,
     points: &[&Point],
     adapter: &dyn PlatformAdapter,
     deadline: Deadline,
-) -> Result<(), AppError> {
+) -> Result<Vec<WindowOwner>, AppError> {
     let Some(target) = target else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let result = check_points(target, points, adapter, deadline);
     result.map_err(|error| match error {
@@ -70,7 +73,7 @@ fn check_points(
     points: &[&Point],
     adapter: &dyn PlatformAdapter,
     deadline: Deadline,
-) -> Result<(), AppError> {
+) -> Result<Vec<WindowOwner>, AppError> {
     let candidates = crate::system::app_lookup::exact_apps(adapter, target.name, None, deadline)?;
     if candidates.is_empty() {
         return Err(AdapterError::new(
@@ -80,15 +83,17 @@ fn check_points(
         .with_suggestion("Name the application as list-apps reports it")
         .into());
     }
+    let mut verified = Vec::with_capacity(points.len());
     for point in points {
         let owner = adapter
             .window_owner_at_point((*point).clone(), deadline)
             .map_err(|error| owner_unknown(error, point, target))?;
-        if !owner_is_target(owner.as_ref(), &candidates) {
-            return Err(not_the_target(point, target, owner.as_ref()).into());
+        match owner {
+            Some(owner) if owner_is_target(Some(&owner), &candidates) => verified.push(owner),
+            owner => return Err(not_the_target(point, target, owner.as_ref()).into()),
         }
     }
-    Ok(())
+    Ok(verified)
 }
 
 fn owner_is_target(owner: Option<&WindowOwner>, candidates: &[AppInfo]) -> bool {

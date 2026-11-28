@@ -4,7 +4,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread;
 use std::time::Duration;
 
-use agent_desktop_core::{AdapterError, Deadline, ErrorCode, InteractionLease};
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode, InteractionLease, WindowOwner};
 
 use super::held_journal::HeldJournal;
 use super::progress::Progress;
@@ -28,6 +28,7 @@ pub(crate) struct CallEnv<'a> {
     pub(crate) slot: Arc<WorkerSlot>,
     pub(crate) release_on_signal: bool,
     pub(crate) lease: Option<&'a InteractionLease>,
+    pub(crate) receivers: Vec<WindowOwner>,
 }
 
 pub(crate) fn run(
@@ -50,6 +51,7 @@ pub(crate) fn run(
             slot: worker_slot::shared(),
             release_on_signal: true,
             lease: Some(lease),
+            receivers: lease.verified_receivers().to_vec(),
         },
     )
 }
@@ -102,6 +104,7 @@ pub(crate) fn run_journaled<S: X11Sink + 'static>(
         slot,
         release_on_signal,
         lease,
+        receivers,
     } = env;
     let claim = slot.claim(deadline)?;
     let lease = lease.map(retain_lease).transpose()?;
@@ -114,6 +117,7 @@ pub(crate) fn run_journaled<S: X11Sink + 'static>(
         reports,
         proceed,
         journal,
+        receivers,
     };
     let worker_progress = Arc::clone(&progress);
     let spawned = thread::Builder::new()

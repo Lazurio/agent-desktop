@@ -1,4 +1,5 @@
-use agent_desktop_core::{AdapterError, Deadline, ErrorCode};
+use crate::system::x11::window_at_point::GrabProbe;
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode, WindowOwner};
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 use x11rb::connection::{Connection, RequestConnection};
@@ -264,6 +265,24 @@ impl X11Sink for XtestSink {
             .reply()
             .map_err(request)?;
         Ok((reply.width, reply.height))
+    }
+
+    fn hold_server(&mut self) -> Result<(), SinkError> {
+        self.connection.grab_server().map_err(request)?;
+        self.connection.flush().map_err(|_| SinkError::Closed)
+    }
+
+    fn release_server(&mut self) -> Result<(), SinkError> {
+        self.connection.ungrab_server().map_err(request)?;
+        self.connection.flush().map_err(|_| SinkError::Closed)
+    }
+
+    fn owner_at(
+        &mut self,
+        pixel: (i32, i32),
+        probe: GrabProbe,
+    ) -> Result<Option<WindowOwner>, AdapterError> {
+        crate::system::x11::window_at_point::owner_on(&self.connection, self.root, pixel, probe)
     }
 }
 

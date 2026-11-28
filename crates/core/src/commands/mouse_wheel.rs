@@ -38,12 +38,13 @@ pub fn execute(
         y: args.y,
     };
     point.validate()?;
-    crate::commands::coordinate_target::require_target_at_points(
+    let verified = crate::commands::coordinate_target::require_target_at_points(
         target,
         &[&point],
         adapter,
         lease.deadline(),
     )?;
+    let lease = lease.with_verified_receivers(verified);
     let result = crate::cursor_overlay::dispatch_mouse_event_with_cursor(
         adapter,
         context,

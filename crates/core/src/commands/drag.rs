@@ -130,7 +130,9 @@ pub fn execute(
             from.focused = focused;
             Ok((from, to, lease))
         })?;
-        require_target_at_points(target, &[&from.point, &to.point], adapter, deadline)?;
+        let verified =
+            require_target_at_points(target, &[&from.point, &to.point], adapter, deadline)?;
+        let lease = lease.with_verified_receivers(verified);
         ensure_point_deadline(
             deadline,
             Some(json!({

@@ -32,6 +32,7 @@ fn a_timeout_during_the_first_send_never_reports_safe_to_retry() {
                 reports,
                 proceed,
                 journal: None,
+                receivers: Vec::new(),
             },
             deadline(30_000),
             &worker_progress,

@@ -2,11 +2,12 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use agent_desktop_core::{AdapterError, Deadline, ErrorCode};
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode, WindowOwner};
 use serde_json::json;
 
 use super::held_journal::HeldJournal;
 use super::progress::Progress;
+use super::receiver_hold::ReceiverHold;
 use super::sink::X11Sink;
 use super::sink_error::SinkError;
 use super::verify;
@@ -28,6 +29,7 @@ pub(crate) struct Link {
     pub(crate) reports: Sender<Report>,
     pub(crate) proceed: Receiver<bool>,
     pub(crate) journal: Option<HeldJournal>,
+    pub(crate) receivers: Vec<WindowOwner>,
 }
 
 pub(crate) fn mark_started(error: AdapterError, started: bool) -> AdapterError {
@@ -62,13 +64,14 @@ fn execute(
     }
     let mut guard = ReleaseGuard::new(sink);
     guard.journal_to(link.journal.clone());
+    let mut hold = ReceiverHold::new(link.receivers.clone());
     for plan in plans {
         if !gate_passed(link) {
             let stopped = AdapterError::internal("The input call was stopped between steps");
             return Err(guard.abort(stopped, ABORT_SUGGESTION));
         }
         guard.set_origin(plan.release_origin);
-        let outcome = run_plan(&mut guard, plan, deadline, progress);
+        let outcome = run_plan(&mut guard, &mut hold, plan, deadline, progress);
         if let Err(error) = outcome {
             return Err(guard.abort(error, ABORT_SUGGESTION));
         }
@@ -118,13 +121,16 @@ fn preflight(sink: &mut dyn X11Sink, plans: &[Plan]) -> Result<(), AdapterError>
 
 fn run_plan(
     guard: &mut ReleaseGuard<'_>,
+    hold: &mut ReceiverHold,
     plan: &Plan,
     deadline: Deadline,
     progress: &Progress,
 ) -> Result<(), AdapterError> {
     for step in &plan.steps {
         check_alive(deadline, progress, guard.delivered())?;
-        run_step(guard, step, deadline, progress)?;
+        hold.send(guard, step, |guard| {
+            run_step(guard, step, deadline, progress)
+        })?;
         progress.record(guard.delivered());
     }
     guard.sink().round_trip().map_err(SinkError::into_adapter)

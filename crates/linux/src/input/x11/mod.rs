@@ -9,6 +9,7 @@ pub(crate) mod live_tests;
 pub(crate) mod mouse_send;
 pub(crate) mod pointer_read;
 pub(crate) mod progress;
+pub(crate) mod receiver_hold;
 pub(crate) mod session;
 pub(crate) mod signal_release;
 pub(crate) mod sink;
