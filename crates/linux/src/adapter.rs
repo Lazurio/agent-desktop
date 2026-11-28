@@ -205,6 +205,14 @@ impl ObservationOps for LinuxAdapter {
         )
     }
 
+    fn window_owner_at_point(
+        &self,
+        point: Point,
+        deadline: Deadline,
+    ) -> Result<Option<agent_desktop_core::WindowOwner>, AdapterError> {
+        crate::system::x11::window_at_point::window_owner_at_point(&point, deadline)
+    }
+
     fn list_windows(
         &self,
         filter: &WindowFilter,

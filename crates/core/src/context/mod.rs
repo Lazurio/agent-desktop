@@ -121,6 +121,17 @@ impl CommandContext {
         self
     }
 
+    /// Refuses pointer input at bare screen coordinates that names no target
+    /// app, so every such delivery is checked against the window at its point.
+    pub fn with_require_coordinate_target(mut self, required: bool) -> Self {
+        self.options.require_coordinate_target = required;
+        self
+    }
+
+    pub fn requires_coordinate_target(&self) -> bool {
+        self.options.require_coordinate_target
+    }
+
     pub fn with_wait_selector(mut self, wait_selector: Option<WaitSelector>) -> Self {
         self.options.wait_selector = wait_selector;
         self

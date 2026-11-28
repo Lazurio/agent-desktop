@@ -2,6 +2,7 @@ use crate::{
     AppError, MouseButton, MouseEvent, MouseEventKind, Point,
     adapter::PlatformAdapter,
     commands::{
+        coordinate_target::{coordinate_target, require_target_at_points},
         operation_response::operation_response,
         point_resolve::{require_cursor_policy, require_pointer_capability},
     },
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 pub struct MouseMoveArgs {
     pub x: f64,
     pub y: f64,
+    pub app: Option<String>,
 }
 
 pub fn execute(
@@ -21,6 +23,7 @@ pub fn execute(
 ) -> Result<Value, AppError> {
     require_cursor_policy(context, "mouse-move")?;
     require_pointer_capability(adapter)?;
+    let target = coordinate_target(args.app.as_deref(), true, "mouse-move", context)?;
     let _cursor = crate::cursor_overlay::hold_cursor(context, crate::Deadline::standard()?);
     let lease = crate::commands::helpers::acquire_interaction_lease(adapter)?;
     let point = Point {
@@ -28,6 +31,7 @@ pub fn execute(
         y: args.y,
     };
     point.validate()?;
+    require_target_at_points(target, &[&point], adapter, lease.deadline())?;
     let result = crate::cursor_overlay::dispatch_mouse_event_with_cursor(
         adapter,
         context,

@@ -16,6 +16,7 @@ Global flags work before or after the command name, so `agent-desktop --headed c
   </thead>
   <tbody>
     <tr><td><code>--headed</code></td><td>off</td><td>Prefer physical delivery for natural input commands and allow focus and cursor side effects. The default is strict headless semantic delivery. See <a href="/desktop/guides/headed-mode">Headed mode</a>.</td></tr>
+    <tr><td><code>--require-target-for-coordinates</code></td><td>off</td><td>Refuse pointer input at screen coordinates unless the command names its target app with <code>--app</code>. See <a href="/desktop/commands/mouse#guard-coordinates-with---app">Guard coordinates with --app</a>.</td></tr>
     <tr><td><code>--session ID</code></td><td>none</td><td>Select the snapshot namespace and trace. Overrides <code>AGENT_DESKTOP_SESSION</code>. See <a href="/desktop/sessions">Sessions</a>.</td></tr>
     <tr><td><code>--agent-id ID</code></td><td>none</td><td>Subagent id within the session. Overrides <code>AGENT_DESKTOP_AGENT_ID</code>. Required for desktop actions in a multi-agent session.</td></tr>
     <tr><td><code>--trace PATH</code></td><td>off</td><td>Append trace events as JSONL to this file instead of the session's trace. See <a href="/desktop/guides/traces">Traces</a>.</td></tr>

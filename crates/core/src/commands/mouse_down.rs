@@ -11,15 +11,22 @@ pub struct MouseDownArgs {
     pub y: f64,
     pub button: MouseButton,
     pub modifiers: Vec<Modifier>,
+    pub app: Option<String>,
 }
 
 pub fn execute(
-    _args: MouseDownArgs,
+    args: MouseDownArgs,
     _adapter: &dyn PlatformAdapter,
     context: &CommandContext,
 ) -> Result<Value, AppError> {
     require_cursor_policy(context, "mouse-down")?;
     require_pointer_capability(_adapter)?;
+    crate::commands::coordinate_target::coordinate_target(
+        args.app.as_deref(),
+        true,
+        "mouse-down",
+        context,
+    )?;
     Err(crate::commands::input_hold_policy::reject(
         "mouse-down",
         "mouse-click or drag",

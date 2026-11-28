@@ -9,6 +9,7 @@ pub(super) struct CommandOptions {
     pub event_baseline: Option<Result<SignalBaseline, AdapterError>>,
     pub cursor_overlay: CursorOverlayConfig,
     pub agent_id: Option<String>,
+    pub require_coordinate_target: bool,
 }
 
 impl CommandOptions {
@@ -19,6 +20,7 @@ impl CommandOptions {
             event_baseline: None,
             cursor_overlay,
             agent_id: self.agent_id.clone(),
+            require_coordinate_target: self.require_coordinate_target,
         }
     }
 }

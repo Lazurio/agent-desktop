@@ -226,6 +226,7 @@ fn hover_none_scrolls_once_then_dispatches_stable_point_once() {
             xy: None,
             duration_ms: None,
             timeout_ms: None,
+            app: None,
         },
         &adapter,
         &CommandContext::default().with_headed(true),
@@ -259,6 +260,7 @@ fn drag_none_scrolls_once_then_dispatches_revalidated_endpoints_once() {
             drop_delay_ms: None,
             timeout_ms: None,
             wait_for_scope: drag::WaitForScope::default(),
+            app: None,
         },
         &adapter,
         &CommandContext::default().with_headed(true),
@@ -280,6 +282,7 @@ fn hover_args(timeout_ms: Option<u64>) -> hover::HoverArgs {
         xy: None,
         duration_ms: None,
         timeout_ms,
+        app: None,
     }
 }
 
@@ -298,6 +301,7 @@ fn drag_args(timeout_ms: Option<u64>) -> drag::DragArgs {
         drop_delay_ms: None,
         timeout_ms,
         wait_for_scope: drag::WaitForScope::default(),
+        app: None,
     }
 }
 

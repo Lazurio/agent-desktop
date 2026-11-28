@@ -68,6 +68,7 @@ pub(super) fn hover(
             xy: parse_xy_opt(args.xy.as_deref())?,
             duration_ms: args.duration,
             timeout_ms: helpers::normalize_action_timeout_ms(args.timeout_ms),
+            app: args.app,
         },
         adapter,
         context,
@@ -96,6 +97,7 @@ pub(super) fn drag(
                 .wait_for_scope
                 .map(crate::cli_args::drag::WaitForScopeArg::to_core)
                 .unwrap_or_default(),
+            app: args.app,
         },
         adapter,
         context,
@@ -108,7 +110,15 @@ pub(super) fn mouse_move(
     context: &CommandContext,
 ) -> Result<Value, AppError> {
     let (x, y) = parse_xy(&args.xy)?;
-    mouse_move_command::execute(mouse_move_command::MouseMoveArgs { x, y }, adapter, context)
+    mouse_move_command::execute(
+        mouse_move_command::MouseMoveArgs {
+            x,
+            y,
+            app: args.app,
+        },
+        adapter,
+        context,
+    )
 }
 
 pub(super) fn mouse_click(
@@ -124,6 +134,7 @@ pub(super) fn mouse_click(
             button: parse_mouse_button(&args.button)?,
             count: args.count,
             modifiers: parse_modifiers(&args.modifiers)?,
+            app: args.app,
         },
         adapter,
         context,
@@ -142,6 +153,7 @@ pub(super) fn mouse_down(
             y,
             button: parse_mouse_button(&args.button)?,
             modifiers: parse_modifiers(&args.modifiers)?,
+            app: args.app,
         },
         adapter,
         context,
@@ -160,6 +172,7 @@ pub(super) fn mouse_up(
             y,
             button: parse_mouse_button(&args.button)?,
             modifiers: parse_modifiers(&args.modifiers)?,
+            app: args.app,
         },
         adapter,
         context,
@@ -178,6 +191,7 @@ pub(super) fn mouse_wheel(
             dy: args.vertical_lines(),
             dx: args.dx,
             modifiers: parse_modifiers(&args.modifiers)?,
+            app: args.app,
         },
         adapter,
         context,

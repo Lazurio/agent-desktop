@@ -47,6 +47,14 @@ agent-desktop mcp --session s1 --headed
 
 A tool cannot pass a global flag. Commands that need a session, such as `trace` and `cursor-overlay`, work only when the server has one, headed-only commands need `mcp --headed`, and `--wait-for` is not available per call.
 
+When agents drive the real mouse with nobody watching, start the server with `--require-target-for-coordinates`:
+
+```bash
+agent-desktop mcp --headed --require-target-for-coordinates
+```
+
+Every tool that sends the pointer to screen coordinates (`desktop_mouse_click`, `desktop_mouse_move`, `desktop_mouse_wheel`, `desktop_mouse_down`, `desktop_mouse_up`, `desktop_hover` with `xy`, `desktop_drag` with `from_xy` or `to_xy`) then needs an `app` argument and is refused without one. With `app`, nothing is sent unless that app's window is at every point. See [Guard coordinates with --app](/desktop/commands/mouse#guard-coordinates-with---app).
+
 ## Read results
 
 A tool returns the command's JSON envelope as `structuredContent`, and the same JSON as text. `isError` is `true` when the envelope's `ok` is `false`, so read `error.code` and `error.disposition` exactly as you would from the CLI. A `screenshot` without an output path returns its PNG as an image block instead of base64 text.

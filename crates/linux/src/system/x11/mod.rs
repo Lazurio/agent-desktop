@@ -18,6 +18,7 @@ pub(crate) mod stacking;
 mod state;
 pub(crate) mod twin_tie;
 pub(crate) mod window;
+pub(crate) mod window_at_point;
 
 pub(crate) use bounded::{PendingRead, start};
 pub(crate) use client::X11Client;

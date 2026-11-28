@@ -2,6 +2,7 @@ use crate::{
     AppError, MouseButton, MouseEvent, MouseEventKind,
     adapter::PlatformAdapter,
     commands::{
+        coordinate_target::{coordinate_target, require_target_at_points},
         helpers::{apply_post_action_wait, validate_post_action_wait},
         operation_response::operation_response,
         point_resolve::{
@@ -22,6 +23,7 @@ pub struct HoverArgs {
     pub xy: Option<(f64, f64)>,
     pub duration_ms: Option<u64>,
     pub timeout_ms: Option<u64>,
+    pub app: Option<String>,
 }
 
 pub fn execute(
@@ -38,6 +40,7 @@ pub fn execute(
     require_cursor_policy(context, "hover")?;
     require_pointer_capability(adapter)?;
     validate_post_action_wait(context)?;
+    let target = coordinate_target(args.app.as_deref(), args.xy.is_some(), "hover", context)?;
     let deadline = point_deadline(args.timeout_ms)?;
     let point_args = PointResolveArgs {
         ref_id: args.ref_id.as_deref(),
@@ -80,6 +83,7 @@ pub fn execute(
             Ok((resolved, lease))
         })?;
         confirm_receiver(&resolved, deadline, adapter)?;
+        require_target_at_points(target, &[&resolved.point], adapter, deadline)?;
         ensure_point_deadline(
             deadline,
             Some(json!({

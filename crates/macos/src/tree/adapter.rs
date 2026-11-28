@@ -138,6 +138,15 @@ impl ObservationOps for MacOSAdapter {
         crate::tree::hit_test::hit_test_impl(handle, point, deadline)
     }
 
+    fn window_owner_at_point(
+        &self,
+        point: agent_desktop_core::Point,
+        deadline: Deadline,
+    ) -> Result<Option<agent_desktop_core::WindowOwner>, AdapterError> {
+        deadline.ensure_remaining()?;
+        crate::system::window::window_at_point::window_owner_at_point(&point)
+    }
+
     fn get_live_value(
         &self,
         handle: &NativeHandle,

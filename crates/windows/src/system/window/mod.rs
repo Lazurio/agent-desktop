@@ -1,7 +1,9 @@
 pub(crate) mod frame_identity;
 pub(crate) mod listing_retry;
 pub(crate) mod window_activate;
+pub(crate) mod window_at_point;
 pub(crate) mod window_enum;
+pub(crate) mod window_foreground;
 pub(crate) mod window_identity;
 pub(crate) mod window_op;
 pub(crate) mod window_op_readback;

@@ -2,6 +2,7 @@ use crate::{
     AppError, Modifier, MouseButton, MouseEvent, MouseEventKind, Point,
     adapter::PlatformAdapter,
     commands::{
+        coordinate_target::{coordinate_target, require_target_at_points},
         operation_response::operation_response,
         point_resolve::{require_cursor_policy, require_pointer_capability},
     },
@@ -15,6 +16,7 @@ pub struct MouseClickArgs {
     pub button: MouseButton,
     pub count: u32,
     pub modifiers: Vec<Modifier>,
+    pub app: Option<String>,
 }
 
 pub fn execute(
@@ -25,6 +27,7 @@ pub fn execute(
     require_cursor_policy(context, "mouse-click")?;
     require_pointer_capability(adapter)?;
     crate::validate_mouse_click_count(args.count)?;
+    let target = coordinate_target(args.app.as_deref(), true, "mouse-click", context)?;
     let _cursor = crate::cursor_overlay::hold_cursor(context, crate::Deadline::standard()?);
     let lease = crate::commands::helpers::acquire_interaction_lease(adapter)?;
     let point = Point {
@@ -32,6 +35,7 @@ pub fn execute(
         y: args.y,
     };
     point.validate()?;
+    require_target_at_points(target, &[&point], adapter, lease.deadline())?;
     let result = crate::cursor_overlay::dispatch_mouse_event_with_cursor(
         adapter,
         context,

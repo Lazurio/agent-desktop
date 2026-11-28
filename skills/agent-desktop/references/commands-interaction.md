@@ -192,6 +192,19 @@ agent-desktop --headed mouse-move --xy 100,200
 - A drop target often needs the item to dwell over it. The default `--drop-delay` is 500 ms (150 ms on Linux, where a longer hold opens a hovered Files folder). Raise it (800 to 1200) for list reorders and cross-window drops.
 - `mouse-click` takes `--button left|right|middle`, `--count`, and `--modifiers`.
 
+### Guard coordinates with `--app`
+
+Coordinates carry no window identity, so a window that covers the app you aim at receives the input. Pass `--app <name>` (the name `list-apps` reports) to `mouse-click`, `mouse-move`, `mouse-wheel`, `hover --xy` or `drag --from-xy/--to-xy`, and the command checks the top-level window at every point (both drag endpoints) under the interaction lease, before anything is sent:
+
+```bash
+agent-desktop --headed mouse-click --xy 500,300 --app Paint
+agent-desktop --headed drag --from-xy 100,200 --to-xy 400,500 --app Paint
+```
+
+When another app's window, or no window, is at a point, nothing is sent and the command fails with `POLICY_DENIED`, `disposition.delivery` `not_delivered`, and `details.cause` `point_owned_by_another_app`: "The window at (x, y) belongs to Explorer, not Paint; bring the target window to the front and try again". Run `focus-window --app <name>`, take a fresh screenshot or snapshot, and retry. When the platform cannot tell the owner (`details.cause` `window_owner_unknown`, for example a Linux Wayland session), the command refuses instead of sending unchecked input; use a ref.
+
+The global `--require-target-for-coordinates` flag makes `--app` mandatory: a command aimed at coordinates without it fails with `POLICY_DENIED` (`details.cause` `target_app_missing`) before anything is sent. Without the flag and without `--app`, coordinate input is delivered unchecked, as before.
+
 ## Choose the command
 
 | Goal | Use | Fall back to |
