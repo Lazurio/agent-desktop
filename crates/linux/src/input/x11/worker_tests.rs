@@ -152,6 +152,7 @@ fn a_failed_first_dispatch_is_uncertain_and_unsafe_to_retry() {
             slot: std::sync::Arc::default(),
             release_on_signal: false,
             lease: None,
+            receivers: Vec::new(),
         },
     )
     .unwrap_err();
@@ -203,6 +204,7 @@ fn failed_stale_recovery_blocks_the_next_plan_and_keeps_the_record() {
                 slot: std::sync::Arc::new(WorkerSlot::default()),
                 release_on_signal: false,
                 lease: None,
+                receivers: Vec::new(),
             },
         )
         .expect_err("stale release was not acknowledged");

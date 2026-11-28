@@ -5,7 +5,8 @@ use std::thread;
 use std::time::Duration;
 
 use crate::input::delivery::Delivery;
-use agent_desktop_core::{AdapterError, Deadline};
+use crate::system::x11::window_at_point::GrabProbe;
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode, WindowOwner};
 
 use super::pointer_read::PointerRead;
 
@@ -33,6 +34,9 @@ pub(crate) enum Recorded {
     Move(i16, i16),
     Keymap(KeymapEdit),
     RoundTrip,
+    HoldServer,
+    ReleaseServer,
+    OwnerRead((i32, i32), GrabProbe),
 }
 
 pub(crate) struct FakeWorld {
@@ -46,6 +50,9 @@ pub(crate) struct FakeWorld {
     pub(crate) sticky_keys: Vec<u8>,
     pub(crate) move_stall: Duration,
     pub(crate) fail_verification: bool,
+    pub(crate) owners: Vec<((i32, i32), WindowOwner)>,
+    pub(crate) foreign_grab: bool,
+    pub(crate) owner_script: VecDeque<Option<WindowOwner>>,
     sent: usize,
     held_keys: Vec<u8>,
     key_reads: VecDeque<[u8; 32]>,
@@ -84,6 +91,9 @@ impl FakeSink {
                 sticky_keys: Vec::new(),
                 move_stall: Duration::ZERO,
                 fail_verification: false,
+                owners: Vec::new(),
+                foreign_grab: false,
+                owner_script: VecDeque::new(),
                 sent: 0,
                 held_keys: Vec::new(),
                 key_reads: VecDeque::new(),
@@ -236,6 +246,39 @@ impl X11Sink for FakeSink {
         self.world().queries.push("root_size");
         Ok(self.world().root)
     }
+
+    fn hold_server(&mut self) -> Result<(), SinkError> {
+        self.world().events.push(Recorded::HoldServer);
+        Ok(())
+    }
+
+    fn release_server(&mut self) -> Result<(), SinkError> {
+        self.world().events.push(Recorded::ReleaseServer);
+        Ok(())
+    }
+
+    fn owner_at(
+        &mut self,
+        pixel: (i32, i32),
+        probe: GrabProbe,
+    ) -> Result<Option<WindowOwner>, AdapterError> {
+        let mut world = self.world();
+        world.events.push(Recorded::OwnerRead(pixel, probe));
+        if probe == GrabProbe::Probe && world.foreign_grab {
+            return Err(AdapterError::new(
+                ErrorCode::AppUnresponsive,
+                "Another client holds the pointer grab",
+            ));
+        }
+        if let Some(scripted) = world.owner_script.pop_front() {
+            return Ok(scripted);
+        }
+        Ok(world
+            .owners
+            .iter()
+            .find(|(at, _)| *at == pixel)
+            .map(|(_, owner)| owner.clone()))
+    }
 }
 
 pub(crate) fn deadline(ms: u64) -> Deadline {
@@ -268,6 +311,17 @@ pub(crate) fn run(
     deadline: Deadline,
     slot: Option<Arc<super::worker_slot::WorkerSlot>>,
 ) -> Result<Delivery, AdapterError> {
+    run_for(fake, plans, gate, deadline, slot, Vec::new())
+}
+
+pub(crate) fn run_for(
+    fake: &FakeSink,
+    plans: Vec<Plan>,
+    gate: crate::input::delivery::Gate<'_>,
+    deadline: Deadline,
+    slot: Option<Arc<super::worker_slot::WorkerSlot>>,
+    receivers: Vec<WindowOwner>,
+) -> Result<Delivery, AdapterError> {
     let fake = fake.clone();
     super::session::run_journaled(
         move || Ok(fake),
@@ -279,6 +333,7 @@ pub(crate) fn run(
             slot: slot.unwrap_or_default(),
             release_on_signal: false,
             lease: None,
+            receivers,
         },
     )
 }

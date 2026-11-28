@@ -1,6 +1,6 @@
 use super::*;
 
-fn window(pid: i32, number: i64, bounds: (f64, f64, f64, f64), alpha: f64) -> ScreenWindow {
+fn window(pid: i32, number: i64, bounds: (f64, f64, f64, f64)) -> ScreenWindow {
     ScreenWindow {
         pid,
         window_number: number,
@@ -11,7 +11,6 @@ fn window(pid: i32, number: i64, bounds: (f64, f64, f64, f64), alpha: f64) -> Sc
             width: bounds.2,
             height: bounds.3,
         },
-        alpha,
     }
 }
 
@@ -20,47 +19,52 @@ fn point(x: f64, y: f64) -> Point {
 }
 
 #[test]
-fn the_frontmost_window_containing_the_point_wins() {
+fn the_receivers_window_is_found_under_a_full_screen_click_through_window() {
     let windows = [
-        window(1, 10, (0.0, 0.0, 100.0, 100.0), 1.0),
-        window(2, 20, (0.0, 0.0, 500.0, 500.0), 1.0),
+        window(471, 6, (0.0, 0.0, 1440.0, 900.0)),
+        window(1096, 80, (0.0, 0.0, 1440.0, 900.0)),
+        window(7, 10, (80.0, 30.0, 1280.0, 797.0)),
+        window(9, 11, (22.0, 52.0, 1200.0, 751.0)),
     ];
 
-    let front = front_window_at(&windows, &point(50.0, 50.0), |_| false);
-    let behind = front_window_at(&windows, &point(200.0, 200.0), |_| false);
-
-    assert_eq!(front.map(|window| window.pid), Some(1));
-    assert_eq!(behind.map(|window| window.pid), Some(2));
+    assert_eq!(
+        window_of(&windows, 7, &point(600.0, 400.0)).map(|w| w.window_number),
+        Some(10)
+    );
+    assert_eq!(
+        window_of(&windows, 9, &point(50.0, 700.0)).map(|w| w.window_number),
+        Some(11)
+    );
 }
 
 #[test]
-fn a_transparent_window_does_not_take_the_click() {
+fn the_frontmost_window_of_the_receiver_is_named() {
     let windows = [
-        window(1, 10, (0.0, 0.0, 100.0, 100.0), 0.0),
-        window(2, 20, (0.0, 0.0, 100.0, 100.0), 1.0),
+        window(7, 10, (0.0, 0.0, 100.0, 100.0)),
+        window(7, 11, (0.0, 0.0, 500.0, 500.0)),
     ];
 
-    let hit = front_window_at(&windows, &point(50.0, 50.0), |_| false);
-
-    assert_eq!(hit.map(|window| window.pid), Some(2));
+    assert_eq!(
+        window_of(&windows, 7, &point(50.0, 50.0)).map(|w| w.window_number),
+        Some(10)
+    );
 }
 
 #[test]
-fn the_agent_cursor_overlay_does_not_take_the_click() {
+fn a_receiver_without_a_window_at_the_point_still_has_its_name() {
     let windows = [
-        window(9, 90, (0.0, 0.0, 1_000.0, 1_000.0), 1.0),
-        window(2, 20, (0.0, 0.0, 100.0, 100.0), 1.0),
+        window(167, 23, (0.0, 0.0, 1440.0, 30.0)),
+        window(7, 10, (80.0, 30.0, 1280.0, 797.0)),
     ];
 
-    let hit = front_window_at(&windows, &point(50.0, 50.0), |pid| pid == 9);
-
-    assert_eq!(hit.map(|window| window.pid), Some(2));
+    assert!(window_of(&windows, 7, &point(700.0, 12.0)).is_none());
+    assert_eq!(app_name(&windows, 7), Some("app-7".to_owned()));
 }
 
 #[test]
-fn a_point_outside_every_window_has_no_owner() {
-    let windows = [window(1, 10, (0.0, 0.0, 100.0, 100.0), 1.0)];
+fn a_receiver_with_no_on_screen_window_has_no_name() {
+    let windows = [window(1, 10, (0.0, 0.0, 100.0, 100.0))];
 
-    assert!(front_window_at(&windows, &point(100.0, 50.0), |_| false).is_none());
-    assert!(front_window_at(&windows, &point(-1.0, 50.0), |_| false).is_none());
+    assert!(window_of(&windows, 2, &point(50.0, 50.0)).is_none());
+    assert_eq!(app_name(&windows, 2), None);
 }

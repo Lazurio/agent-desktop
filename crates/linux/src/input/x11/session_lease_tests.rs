@@ -62,6 +62,7 @@ fn a_timed_out_input_worker_keeps_other_processes_out_until_exit() {
             slot: Arc::clone(&slot),
             release_on_signal: false,
             lease: Some(&lease),
+            receivers: Vec::new(),
         },
     )
     .expect_err("the caller timed out while its worker was blocked");

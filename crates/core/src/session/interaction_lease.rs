@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::{AdapterError, Deadline};
+use crate::{AdapterError, Deadline, WindowOwner};
 #[cfg(unix)]
 use crate::{ErrorCode, storage::file_lock::FileLock};
 
@@ -14,6 +14,7 @@ pub struct InteractionLease {
     _process_guard: Option<Arc<crate::session::process_lease_guard::ProcessLeaseGuard>>,
     deadline: Deadline,
     contention_count: u64,
+    verified_receivers: Arc<[WindowOwner]>,
 }
 
 #[cfg(unix)]
@@ -32,6 +33,7 @@ impl InteractionLease {
             _process_guard: None,
             deadline,
             contention_count: 0,
+            verified_receivers: Arc::new([]),
         })
     }
 
@@ -49,7 +51,25 @@ impl InteractionLease {
             _process_guard: self._process_guard.clone(),
             deadline,
             contention_count: self.contention_count,
+            verified_receivers: Arc::clone(&self.verified_receivers),
         }
+    }
+
+    /// Shares the held interaction ownership and carries the window owners
+    /// the coordinate target guard verified at the delivery points. An
+    /// adapter that can read the window under the pointer while it delivers
+    /// sends input only while one of them is still there.
+    pub fn with_verified_receivers(&self, owners: Vec<WindowOwner>) -> Self {
+        Self {
+            verified_receivers: owners.into(),
+            ..self.with_deadline(self.deadline)
+        }
+    }
+
+    /// The window owners the coordinate target guard verified, empty when the
+    /// input has no target app.
+    pub fn verified_receivers(&self) -> &[WindowOwner] {
+        &self.verified_receivers
     }
 
     pub fn contention_count(&self) -> u64 {
@@ -79,6 +99,7 @@ impl InteractionLease {
             _process_guard: Some(Arc::new(process_guard)),
             deadline,
             contention_count,
+            verified_receivers: Arc::new([]),
         }
     }
 
@@ -100,6 +121,7 @@ impl InteractionLease {
             _process_guard: None,
             deadline,
             contention_count,
+            verified_receivers: Arc::new([]),
         }
     }
 }

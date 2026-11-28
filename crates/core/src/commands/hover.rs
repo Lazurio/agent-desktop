@@ -83,7 +83,8 @@ pub fn execute(
             Ok((resolved, lease))
         })?;
         confirm_receiver(&resolved, deadline, adapter)?;
-        require_target_at_points(target, &[&resolved.point], adapter, deadline)?;
+        let verified = require_target_at_points(target, &[&resolved.point], adapter, deadline)?;
+        let lease = lease.with_verified_receivers(verified);
         ensure_point_deadline(
             deadline,
             Some(json!({
