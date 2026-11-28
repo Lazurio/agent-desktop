@@ -3,6 +3,7 @@ use agent_desktop_core::{DeliverySemantics, ErrorCode, ProcessId, WindowOwner};
 use crate::input::plan::Plan;
 use crate::input::step::Step;
 use crate::input::x11::fake_sink::{FakeSink, Recorded, deadline, drag_plan, run_for};
+use crate::input::x11::pointer_read::PointerRead;
 use crate::system::x11::window_at_point::GrabProbe;
 
 fn owner(pid: u32) -> WindowOwner {
@@ -210,4 +211,66 @@ fn input_without_verified_owners_is_not_held() {
             Recorded::Button(1, false),
         ]
     );
+}
+
+#[test]
+fn a_pointer_another_client_moved_just_before_the_hold_stops_the_press() {
+    let fake = FakeSink::new();
+    fake.world().owners = vec![((10, 10), owner(7)), ((50, 50), owner(9))];
+    fake.world().move_on_hold = vec![None, Some((50, 50))].into();
+
+    let error = run_for(
+        &fake,
+        vec![click_at(10, 10)],
+        &mut || Ok(()),
+        deadline(5_000),
+        None,
+        vec![owner(7)],
+    )
+    .expect_err("the pointer is over another app when the press would be sent");
+
+    assert_eq!(error.code, ErrorCode::PolicyDenied);
+    assert_eq!(
+        error.details.clone().unwrap_or_default()["cause"],
+        "pointer_moved_before_delivery"
+    );
+    assert_eq!(delivered_input(&fake), vec![Recorded::Move(10, 10)]);
+    assert!(
+        sent(&fake).contains(&Recorded::OwnerRead((10, 10), GrabProbe::Probe)),
+        "the press is checked at the planned point, not wherever the pointer was read"
+    );
+}
+
+#[test]
+fn a_pointer_that_moved_while_the_press_was_sent_is_reported() {
+    let fake = FakeSink::new();
+    fake.world().owners = vec![((10, 10), owner(7))];
+    fake.scripted_pointer_reads(vec![
+        PointerRead {
+            x: 10,
+            y: 10,
+            mask: 0,
+        },
+        PointerRead {
+            x: 60,
+            y: 60,
+            mask: 0x100,
+        },
+    ]);
+
+    let error = run_for(
+        &fake,
+        vec![click_at(10, 10)],
+        &mut || Ok(()),
+        deadline(5_000),
+        None,
+        vec![owner(7)],
+    )
+    .expect_err("the press may have landed elsewhere");
+
+    let details = error.details.clone().unwrap_or_default();
+    assert_eq!(details["cause"], "pointer_moved_during_delivery");
+    assert_eq!(details["physical_delivery_started"], true);
+    assert_eq!(error.disposition, DeliverySemantics::delivered_unverified());
+    assert!(delivered_input(&fake).contains(&Recorded::Button(1, true)));
 }
