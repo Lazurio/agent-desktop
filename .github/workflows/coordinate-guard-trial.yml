@@ -1,0 +1,49 @@
+# Trial only (not for merge): release builds of the coordinate target guard
+# (#12) for a test on real macOS and Windows desktops, as a run's artifacts.
+name: Coordinate guard trial binaries
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/coordinate-guard-trial.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            binary: agent-desktop
+            helper: agent-desktop-macos-helper
+            name: macos-arm64
+          - runner: windows-latest
+            binary: agent-desktop.exe
+            helper: ""
+            name: windows-x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust toolchain
+        run: rustup show
+      - name: Build
+        run: cargo build --release --locked -p agent-desktop
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p out
+          cp "target/release/${{ matrix.binary }}" out/
+          if [ -n "${{ matrix.helper }}" ] && [ -f "target/release/${{ matrix.helper }}" ]; then
+            cp "target/release/${{ matrix.helper }}" out/
+          fi
+          ls -la out
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: agent-desktop-guard-${{ matrix.name }}
+          path: out/
+          retention-days: 7
+          if-no-files-found: error
