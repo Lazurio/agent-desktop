@@ -142,7 +142,7 @@ fn not_the_target(
     }
     AdapterError::new(ErrorCode::PolicyDenied, message)
         .with_suggestion(format!(
-            "Focus {} (focus-window --app), take a fresh screenshot or snapshot, and aim at a point inside its window",
+            "Bring {}'s window to the front so nothing covers the point (focus alone does not raise a window under every window manager), take a fresh screenshot or snapshot, and aim at a point inside its window",
             target.name
         ))
         .with_details(details)
