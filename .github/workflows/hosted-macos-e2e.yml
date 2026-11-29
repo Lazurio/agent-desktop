@@ -27,14 +27,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The candidate on Apple silicon and Intel (both are release targets),
-        # and the unchanged upstream release it is based on as a baseline on
-        # the same runner: a failure in both comes from the runner or upstream,
-        # not from the Lazurio commits. tests/e2e is identical in both.
+        # The two upstream contributions and the upstream main they are based
+        # on, on macOS 26 and 15: a failure on main too comes from the runner
+        # or upstream, not from the contribution. tests/e2e is identical in all.
         include:
-          - { label: candidate, ref: 8e403858e43dd484437cb3ce815e979872abbc55, runner: macos-15-intel }
-          - { label: upstream-v1.3.1, ref: b0b7277bea09b770ef9d1fb45aad667bc432cd57, runner: macos-15-intel }
-          - { label: candidate, ref: 8e403858e43dd484437cb3ce815e979872abbc55, runner: macos-15 }
+          - { label: scroll-area-clip, ref: 772f04de97ac88573be9b2bff6238cee2857a30a, runner: macos-26 }
+          - { label: processless-records, ref: 05739c80b5ca742a4ba084677493081bf9dd2c2c, runner: macos-26 }
+          - { label: upstream-main, ref: e3d65c25fd9a5271b6cbc0c98b7761a4815377c0, runner: macos-26 }
+          - { label: scroll-area-clip, ref: 772f04de97ac88573be9b2bff6238cee2857a30a, runner: macos-15 }
+          - { label: processless-records, ref: 05739c80b5ca742a4ba084677493081bf9dd2c2c, runner: macos-15 }
+          - { label: upstream-main, ref: e3d65c25fd9a5271b6cbc0c98b7761a4815377c0, runner: macos-15 }
     runs-on: ${{ matrix.runner }}
     env:
       CANDIDATE: ${{ matrix.ref }}
