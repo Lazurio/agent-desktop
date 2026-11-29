@@ -69,6 +69,14 @@ jobs:
           cargo build --locked --release -p agent-desktop
           cargo build --locked --release -p agent-desktop-macos --bin agent-desktop-macos-helper
           cargo build --locked --profile release-ffi -p agent-desktop-ffi
+      - name: Binaries for a repro on another Mac
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.label }}-${{ matrix.runner }}
+          path: |
+            candidate/target/release/agent-desktop
+            candidate/target/release/agent-desktop-macos-helper
+          retention-days: 14
       - name: Permissions as the suite sees them
         working-directory: candidate
         run: ./target/release/agent-desktop permissions | tee "$RUNNER_TEMP/out/permissions.json"
