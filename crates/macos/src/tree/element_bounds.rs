@@ -1,6 +1,7 @@
 use agent_desktop_core::{AdapterError, Deadline, ErrorCode, Rect};
 
 use super::AXElement;
+use super::scroll_clip::clip_frame;
 
 #[cfg(target_os = "macos")]
 pub(crate) fn rect_from_parts(
@@ -150,7 +151,8 @@ pub(crate) fn ancestor_viewport(
             return Ok(within(surface, &clips));
         }
         let own_bounds = if clips_descendants(&role) {
-            let bounds = read_bounds_with_deadline(&parent, instant)?;
+            let bounds = read_bounds_with_deadline(&parent, instant)?
+                .map(|frame| clip_frame(&parent, &role, frame, instant));
             clips.push(bounds);
             bounds
         } else {
