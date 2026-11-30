@@ -149,7 +149,7 @@ impl LocatorTraversal {
             let original_viewport = self.context.window_bounds;
             let role = read.attrs.role.as_deref().unwrap_or("");
             let bounds = match read.attrs.bounds {
-                Some(frame) if read.child_read.complete => {
+                Some(frame) if holds_every_child(&read.child_read) => {
                     Some(crate::tree::scroll_clip::clip_frame_from_children(
                         &element,
                         role,
@@ -276,6 +276,12 @@ fn boundary_label_elements(request: ObservationRequest, raw_depth: u8) -> usize 
     }
 }
 
+/// Whether a child read holds every child, so their frames stand for all of the
+/// content. A read cut off at the traversal's budget is complete but holds only a prefix.
+fn holds_every_child(read: &ChildRead) -> bool {
+    read.complete && !read.truncated()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -354,5 +360,20 @@ mod tests {
 
         assert_eq!(boundary_label_elements(request, 0), 0);
         assert_eq!(boundary_label_elements(request, 2), 0);
+    }
+
+    #[test]
+    fn a_complete_read_capped_by_its_budget_does_not_hold_every_child() {
+        let mut capped = ChildRead::empty(true);
+        capped.total_count = 3;
+        capped.elements.push(AXElement(std::ptr::null_mut()));
+
+        assert!(capped.complete);
+        assert!(!holds_every_child(&capped));
+
+        capped.total_count = 1;
+        assert!(holds_every_child(&capped));
+
+        assert!(!holds_every_child(&ChildRead::empty(false)));
     }
 }
