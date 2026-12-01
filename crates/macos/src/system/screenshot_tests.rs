@@ -1,6 +1,7 @@
 use super::imp::{
-    display_args, map_screencapture_error, run_screencapture, validate_pixel_count,
-    validate_png_size, verify_display_identity, window_args,
+    display_args, map_screencapture_error, run_screencapture, run_screencapture_within,
+    screen_access_hint, validate_pixel_count, validate_png_size, verify_display_identity,
+    window_args,
 };
 use agent_desktop_core::{Deadline, DisplayInfo, ErrorCode, Rect};
 use std::ffi::OsString;
@@ -44,6 +45,45 @@ fn run_screencapture_kills_timed_out_process() {
     let err = run_screencapture(&mut command, deadline).unwrap_err();
 
     assert_eq!(err.code, ErrorCode::Timeout);
+    assert!(err.message.contains("access the screen directly"));
+}
+
+#[test]
+fn screencapture_that_waits_ends_before_the_call_deadline_with_what_to_do() {
+    let mut command = Command::new("/bin/sleep");
+    command.arg("10");
+    let started = std::time::Instant::now();
+
+    let deadline = Deadline::after(30_000).expect("deadline");
+    let err = run_screencapture_within(
+        &mut command,
+        deadline,
+        std::time::Duration::from_millis(300),
+    )
+    .unwrap_err();
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert_eq!(err.code, ErrorCode::Timeout);
+    assert!(
+        err.suggestion
+            .as_deref()
+            .is_some_and(|suggestion| suggestion.contains("question about screen access"))
+    );
+    assert!(err.platform_detail.is_some());
+    assert_eq!(
+        err.disposition,
+        agent_desktop_core::DeliverySemantics::not_delivered()
+    );
+}
+
+#[test]
+fn screen_access_hint_leaves_other_errors_alone() {
+    let error = agent_desktop_core::AdapterError::new(ErrorCode::PermDenied, "denied");
+
+    let mapped = screen_access_hint(error);
+
+    assert_eq!(mapped.code, ErrorCode::PermDenied);
+    assert_eq!(mapped.message, "denied");
 }
 
 #[test]

@@ -12,9 +12,13 @@ mod imp {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     const SCREENCAPTURE: &str = "/usr/sbin/screencapture";
+    /// How long `screencapture` may run. A capture takes about a second; one that runs longer is
+    /// almost always waiting for macOS to ask the person whether the app may access the screen
+    /// directly, which only the person can answer.
+    const CAPTURE_WAIT: Duration = Duration::from_secs(10);
     const MAX_PNG_BYTES: u64 = 64 * 1024 * 1024;
     const MAX_IMAGE_PIXELS: u64 = 100_000_000;
     static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
@@ -184,11 +188,42 @@ mod imp {
         command: &mut Command,
         deadline: Deadline,
     ) -> Result<Output, AdapterError> {
-        crate::system::process::run_with_deadline(
-            command,
-            "screencapture",
-            deadline_instant(deadline)?,
+        run_screencapture_within(command, deadline, CAPTURE_WAIT)
+    }
+
+    /// Runs `screencapture` until the call's deadline or `wait`, whichever comes first, and names
+    /// the likely cause when it runs out of time.
+    pub(super) fn run_screencapture_within(
+        command: &mut Command,
+        deadline: Deadline,
+        wait: Duration,
+    ) -> Result<Output, AdapterError> {
+        let call = deadline_instant(deadline)?;
+        let until = Instant::now()
+            .checked_add(wait)
+            .map_or(call, |capped| capped.min(call));
+        crate::system::process::run_with_deadline(command, "screencapture", until)
+            .map_err(screen_access_hint)
+    }
+
+    /// A `screencapture` that ran out of time is reported as waiting for macOS's question about
+    /// direct screen access, with what to do, instead of a bare timeout. Nothing was captured, so
+    /// the screenshot can be taken again once the person answered.
+    pub(super) fn screen_access_hint(error: AdapterError) -> AdapterError {
+        if error.code != ErrorCode::Timeout {
+            return error;
+        }
+        AdapterError::new(
+            ErrorCode::Timeout,
+            "screencapture took no screenshot in time; macOS may be asking the person whether \
+             this app may access the screen directly",
         )
+        .with_suggestion(
+            "Ask the person at this Mac to answer macOS's question about screen access, then take \
+             the screenshot again",
+        )
+        .with_platform_detail(error.message)
+        .with_disposition(agent_desktop_core::DeliverySemantics::not_delivered())
     }
 
     fn read_png(path: &Path, deadline: Deadline) -> Result<ImageBuffer, AdapterError> {
