@@ -3,6 +3,7 @@
 mod call;
 mod calls;
 mod catalog;
+mod diagnostics;
 
 use clap::{ArgAction, ArgMatches, Command, CommandFactory, parser::ValueSource};
 use serde_json::{Map, Value, json};
