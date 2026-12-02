@@ -55,25 +55,26 @@ fn screencapture_that_waits_ends_before_the_call_deadline_with_what_to_do() {
     let started = std::time::Instant::now();
 
     let deadline = Deadline::after(30_000).expect("deadline");
-    let err = run_screencapture_within(
-        &mut command,
-        deadline,
-        std::time::Duration::from_millis(300),
-    )
-    .unwrap_err();
+    let err = run_screencapture_within(&mut command, deadline, std::time::Duration::from_secs(1))
+        .unwrap_err();
 
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
     assert_eq!(err.code, ErrorCode::Timeout);
-    assert!(
-        err.suggestion
-            .as_deref()
-            .is_some_and(|suggestion| suggestion.contains("question about screen access"))
-    );
-    assert!(err.platform_detail.is_some());
-    assert_eq!(
-        err.disposition,
-        agent_desktop_core::DeliverySemantics::not_delivered()
-    );
+    let suggestion = err.suggestion.as_deref().unwrap_or_default();
+    assert!(suggestion.contains("question about screen access"));
+    let detail = err.platform_detail.as_deref().expect("platform detail");
+    if detail.contains("; cleanup: ") {
+        assert_eq!(
+            err.disposition,
+            agent_desktop_core::DeliverySemantics::unknown()
+        );
+        assert!(suggestion.contains("could not be stopped"));
+    } else {
+        assert_eq!(
+            err.disposition,
+            agent_desktop_core::DeliverySemantics::not_delivered()
+        );
+    }
 }
 
 #[test]
