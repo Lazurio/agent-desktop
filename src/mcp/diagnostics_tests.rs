@@ -106,7 +106,7 @@ fn names_a_panic_by_its_place_in_the_workspace_only() {
 
     assert_eq!(
         output,
-        ["agent-desktop mcp: tool=screenshot panic at=crates/macos/src/system/screenshot.rs:212:9"]
+        ["agent-desktop mcp: tool=screenshot panic at=crates/macos/src/system/screenshot.rs"]
     );
     assert_no_personal(&output);
 }
@@ -239,8 +239,8 @@ fn names_a_windows_panic_place_with_slashes() {
     assert_eq!(
         output,
         [
-            "agent-desktop mcp: tool=screenshot panic at=crates/windows/src/system/fixture/test_support.rs:291:23",
-            "agent-desktop mcp: tool=screenshot panic at=src/mcp/diagnostics.rs:10:5",
+            "agent-desktop mcp: tool=screenshot panic at=crates/windows/src/system/fixture/test_support.rs",
+            "agent-desktop mcp: tool=screenshot panic at=src/mcp/diagnostics.rs",
         ]
     );
 }
@@ -259,4 +259,26 @@ fn lists_this_engines_sources_sorted_for_lookup() {
     );
     assert!(sources::MODULES.contains(&"agent_desktop::mcp::diagnostics"));
     assert!(sources::MODULES.contains(&"agent_desktop_macos::system::screenshot"));
+}
+
+#[test]
+fn a_forged_panic_in_a_real_file_carries_none_of_its_digits() {
+    let output = lines(
+        "2026-12-02T00:40:41Z  WARN agent_desktop_core::session: ignoring an unreadable manifest of\n\
+         thread 'main' panicked at src/mcp/diagnostics.rs:420777123456:1:\n\
+         thread 'main' panicked at crates/macos/src/system/screenshot.rs:1985:0612:\n",
+    );
+
+    assert_eq!(
+        output,
+        [
+            "agent-desktop mcp: tool=screenshot level=WARN module=agent_desktop_core::session",
+            "agent-desktop mcp: tool=screenshot panic at=src/mcp/diagnostics.rs",
+            "agent-desktop mcp: tool=screenshot panic at=crates/macos/src/system/screenshot.rs",
+        ]
+    );
+    let joined = output.join("\n");
+    for digits in ["420777123456", "1985", "0612"] {
+        assert!(!joined.contains(digits), "{digits} leaked into {joined:?}");
+    }
 }
