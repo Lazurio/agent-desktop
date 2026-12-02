@@ -1,9 +1,15 @@
 //! What a tool call's child wrote to stderr, cut down to what may go to the server's own log: the level
 //! and module of each tracing line with the engine error codes it names, and where in this workspace's
 //! source a panic happened. Messages, span fields, paths outside the workspace and anything read from
-//! the screen never pass: they may hold a person's names, files or window titles.
+//! the screen never pass: they may hold a person's names, files or window titles. A line of a message
+//! over several lines can look like a record, so every module and file named comes from the lists the
+//! build made of this engine's own sources (`diagnostics_build.rs`), never from the line.
 
 use agent_desktop_core::ErrorCode;
+
+mod sources {
+    include!(concat!(env!("OUT_DIR"), "/engine_sources.rs"));
+}
 
 /// At most this many lines per call, then one line with how many more there were.
 const MAX_LINES: usize = 20;
@@ -100,10 +106,7 @@ fn module_of(rest: &str) -> Option<(&str, &str)> {
         if next != Some(' ') {
             return None;
         }
-        let module = rest[at..name_end].strip_suffix(':')?;
-        if !is_engine_module(module) {
-            return None;
-        }
+        let module = engine_module(rest[at..name_end].strip_suffix(':')?)?;
         return Some((module, &rest[name_end..]));
     }
 }
@@ -133,17 +136,18 @@ fn skip_fields(text: &str, open: usize) -> Option<usize> {
     None
 }
 
-/// `agent_desktop` or one of its crates, with lower-case path segments only.
-fn is_engine_module(module: &str) -> bool {
-    let mut segments = module.split("::");
-    let crate_name = segments.next().unwrap_or_default();
-    (crate_name == "agent_desktop" || crate_name.starts_with("agent_desktop_"))
-        && module.split("::").all(|segment| {
-            !segment.is_empty()
-                && segment
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-        })
+/// The longest module of this engine that `target` is or lies in, as the build listed it.
+fn engine_module(target: &str) -> Option<&'static str> {
+    let mut longest = None;
+    let mut end = 0;
+    for segment in target.split("::") {
+        end += segment.len();
+        if let Ok(found) = sources::MODULES.binary_search(&&target[..end]) {
+            longest = Some(sources::MODULES[found]);
+        }
+        end += 2;
+    }
+    longest
 }
 
 /// The engine error codes a message names, each once, in the order of `CODES`.
@@ -159,8 +163,8 @@ fn codes_in(message: &str) -> Vec<&'static str> {
 }
 
 /// Where a panic happened, from Rust's `thread '<name>' panicked at <file>:<line>:<column>:`. Only a
-/// file of this workspace (`src/` or `crates/<crate>/src/`, lower-case Rust file names) is named; any
-/// other place, such as a dependency's absolute path, is `<elsewhere>`.
+/// source file of this engine, as the build listed it, is named (Windows' backslashes read as
+/// slashes); any other place, such as a dependency's absolute path, is `<elsewhere>`.
 fn panic_place(line: &str) -> Option<String> {
     let rest = line.strip_prefix("thread '")?;
     let (_, place) = rest.split_once("' panicked at ")?;
@@ -172,27 +176,12 @@ fn panic_place(line: &str) -> Option<String> {
     let numbers = [row, column]
         .iter()
         .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
-    Some(match numbers && is_workspace_file(file) {
+    let file = file.replace('\\', "/");
+    let listed = sources::SOURCE_FILES.binary_search(&file.as_str()).is_ok();
+    Some(match numbers && listed {
         true => format!("{file}:{row}:{column}"),
         false => "<elsewhere>".to_string(),
     })
-}
-
-fn is_workspace_file(file: &str) -> bool {
-    let inside = file.starts_with("src/")
-        || file
-            .strip_prefix("crates/")
-            .and_then(|rest| rest.split_once('/'))
-            .is_some_and(|(_, rest)| rest.starts_with("src/"));
-    inside
-        && file.ends_with(".rs")
-        && file.split('/').all(|segment| {
-            let stem = segment.strip_suffix(".rs").unwrap_or(segment);
-            !stem.is_empty()
-                && stem
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
-        })
 }
 
 #[cfg(test)]
