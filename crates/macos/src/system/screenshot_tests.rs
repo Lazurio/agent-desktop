@@ -77,6 +77,55 @@ fn screencapture_that_waits_ends_before_the_call_deadline_with_what_to_do() {
 }
 
 #[test]
+fn screen_access_hint_keeps_the_timeout_and_a_failed_cleanup() {
+    let original = agent_desktop_core::AdapterError::new(
+        ErrorCode::Timeout,
+        "screencapture timed out after 10000 ms",
+    )
+    .with_platform_detail("SIGKILL process group 4242: Operation not permitted");
+    let disposition = original.disposition;
+
+    let mapped = screen_access_hint(original);
+
+    assert_eq!(mapped.code, ErrorCode::Timeout);
+    assert!(mapped.message.contains("access the screen directly"));
+    let detail = mapped.platform_detail.as_deref().expect("platform detail");
+    assert!(detail.contains("screencapture timed out after 10000 ms"));
+    assert!(detail.contains("SIGKILL process group 4242: Operation not permitted"));
+    // The capture may still run: no claim that nothing happened, and a wait before a retry.
+    assert_eq!(mapped.disposition, disposition);
+    assert_ne!(
+        mapped.disposition,
+        agent_desktop_core::DeliverySemantics::not_delivered()
+    );
+    assert!(
+        mapped
+            .suggestion
+            .as_deref()
+            .is_some_and(|suggestion| suggestion.contains("could not be stopped"))
+    );
+}
+
+#[test]
+fn screen_access_hint_keeps_the_timeout_message_after_a_clean_stop() {
+    let original = agent_desktop_core::AdapterError::new(
+        ErrorCode::Timeout,
+        "screencapture timed out after 10000 ms",
+    );
+
+    let mapped = screen_access_hint(original);
+
+    assert_eq!(
+        mapped.platform_detail.as_deref(),
+        Some("screencapture timed out after 10000 ms")
+    );
+    assert_eq!(
+        mapped.disposition,
+        agent_desktop_core::DeliverySemantics::not_delivered()
+    );
+}
+
+#[test]
 fn screen_access_hint_leaves_other_errors_alone() {
     let error = agent_desktop_core::AdapterError::new(ErrorCode::PermDenied, "denied");
 
