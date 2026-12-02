@@ -92,7 +92,6 @@ fn screen_access_hint_keeps_the_timeout_and_a_failed_cleanup() {
     let detail = mapped.platform_detail.as_deref().expect("platform detail");
     assert!(detail.contains("screencapture timed out after 10000 ms"));
     assert!(detail.contains("SIGKILL process group 4242: Operation not permitted"));
-    // The capture may still run: no claim that nothing happened, and a wait before a retry.
     assert_eq!(mapped.disposition, disposition);
     assert_ne!(
         mapped.disposition,
