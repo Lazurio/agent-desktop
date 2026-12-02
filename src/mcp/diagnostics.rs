@@ -162,25 +162,29 @@ fn codes_in(message: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// Where a panic happened, from Rust's `thread '<name>' panicked at <file>:<line>:<column>:`. Only a
-/// source file of this engine, as the build listed it, is named (Windows' backslashes read as
-/// slashes); any other place, such as a dependency's absolute path, is `<elsewhere>`.
-fn panic_place(line: &str) -> Option<String> {
+/// The file a panic happened in, from Rust's `thread '<name>' panicked at <file>:<line>:<column>:`.
+/// Only a source file of this engine, as the build listed it, is named (Windows' backslashes read as
+/// slashes), and the name written is the list's own; any other place, such as a dependency's absolute
+/// path, is `<elsewhere>`. Line and column are left out: they are digits from the line, and a forged
+/// line could carry a person's number in them.
+fn panic_place(line: &str) -> Option<&'static str> {
     let rest = line.strip_prefix("thread '")?;
     let (_, place) = rest.split_once("' panicked at ")?;
     let place = place.strip_suffix(':').unwrap_or(place);
     let mut parts = place.rsplitn(3, ':');
     let column = parts.next()?;
     let row = parts.next()?;
-    let file = parts.next()?;
+    let file = parts.next()?.replace('\\', "/");
     let numbers = [row, column]
         .iter()
         .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
-    let file = file.replace('\\', "/");
-    let listed = sources::SOURCE_FILES.binary_search(&file.as_str()).is_ok();
-    Some(match numbers && listed {
-        true => format!("{file}:{row}:{column}"),
-        false => "<elsewhere>".to_string(),
+    let listed = sources::SOURCE_FILES
+        .binary_search(&file.as_str())
+        .ok()
+        .map(|found| sources::SOURCE_FILES[found]);
+    Some(match (numbers, listed) {
+        (true, Some(file)) => file,
+        _ => "<elsewhere>",
     })
 }
 
