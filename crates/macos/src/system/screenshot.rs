@@ -4,6 +4,10 @@ use agent_desktop_core::{
 };
 
 #[cfg(target_os = "macos")]
+#[path = "screenshot_hint.rs"]
+mod hint;
+
+#[cfg(target_os = "macos")]
 mod imp {
     use super::*;
     use std::ffi::OsString;
@@ -206,40 +210,7 @@ mod imp {
             .map_err(screen_access_hint)
     }
 
-    /// A `screencapture` that ran out of time is reported as waiting for macOS's question about
-    /// direct screen access, with what to do, instead of a bare timeout. The timeout's own message
-    /// and any failure to stop the capture stay in `platform_detail`. Nothing was captured once
-    /// the capture stopped, so the screenshot can be taken again after the person answered; a
-    /// capture that could not be stopped may still run, so its disposition stays as it was.
-    pub(super) fn screen_access_hint(mut error: AdapterError) -> AdapterError {
-        if error.code != ErrorCode::Timeout {
-            return error;
-        }
-        let cleanup = error.platform_detail.take();
-        let detail = match &cleanup {
-            Some(cleanup) => format!("{}; cleanup: {cleanup}", error.message),
-            None => error.message.clone(),
-        };
-        error.message = "screencapture took no screenshot in time; macOS may be asking the \
-                         person whether this app may access the screen directly"
-            .to_string();
-        error.platform_detail = Some(detail);
-        if cleanup.is_some() {
-            error.suggestion = Some(
-                "Ask the person at this Mac to answer macOS's question about screen access. The \
-                 capture could not be stopped (see platform_detail): wait until screencapture \
-                 has ended before taking the screenshot again"
-                    .to_string(),
-            );
-            return error;
-        }
-        error.suggestion = Some(
-            "Ask the person at this Mac to answer macOS's question about screen access, then \
-             take the screenshot again"
-                .to_string(),
-        );
-        error.with_disposition(agent_desktop_core::DeliverySemantics::not_delivered())
-    }
+    pub(super) use super::hint::screen_access_hint;
 
     fn read_png(path: &Path, deadline: Deadline) -> Result<ImageBuffer, AdapterError> {
         deadline.ensure_remaining()?;
