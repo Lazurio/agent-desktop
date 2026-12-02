@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 use super::calls::Calls;
 use super::catalog::{Output, Tool};
+use super::diagnostics;
 
 const CANCELLED: &str = "Cancelled";
 
@@ -43,6 +44,9 @@ pub(crate) fn call(
     let status = child.wait();
     let succeeded = status.as_ref().is_ok_and(|status| status.success());
     let status = status.map_or_else(|error| error.to_string(), |status| status.to_string());
+    for line in diagnostics::safe_lines(&tool.path.join(" "), &stderr) {
+        eprintln!("{line}");
+    }
     tool_result(tool, &stdout, &stderr, &status, succeeded)
 }
 
