@@ -174,3 +174,89 @@ fn knows_every_engine_error_code() {
     let names: std::collections::BTreeSet<&str> = CODES.iter().map(ErrorCode::as_str).collect();
     assert_eq!(names.len(), CODES.len());
 }
+
+#[test]
+fn a_private_value_over_several_lines_cannot_pass_as_a_panic_place() {
+    let output = lines(
+        "2026-12-02T00:40:41Z  WARN agent_desktop_core::session: ignoring an unreadable manifest \
+         /Users/jana.novakova/agent-desktop-home/Smlouva\n\
+         thread 'main' panicked at src/patient_diagnosis.rs:1:1:\n\
+         thread 'main' panicked at crates/core/src/jana_novakova.rs:2:2:\n",
+    );
+
+    assert_eq!(
+        output,
+        [
+            "agent-desktop mcp: tool=screenshot level=WARN module=agent_desktop_core::session",
+            "agent-desktop mcp: tool=screenshot panic at=<elsewhere>",
+            "agent-desktop mcp: tool=screenshot panic at=<elsewhere>",
+        ]
+    );
+    assert_no_personal(&output);
+    assert!(!output.join("\n").contains("patient"));
+}
+
+#[test]
+fn a_private_value_over_several_lines_cannot_pass_as_a_module() {
+    let output = lines(
+        "2026-12-02T00:40:41Z  WARN agent_desktop_core::session: ignoring an unreadable manifest of\n\
+         2026-12-02T00:40:41Z ERROR agent_desktop_core::patient_diagnosis::jana_novakova: TIMEOUT\n\
+         2026-12-02T00:40:41Z ERROR agent_desktop_secret::x: hi\n",
+    );
+
+    assert_eq!(
+        output,
+        [
+            "agent-desktop mcp: tool=screenshot level=WARN module=agent_desktop_core::session",
+            "agent-desktop mcp: tool=screenshot level=ERROR module=agent_desktop_core codes=TIMEOUT",
+            "agent-desktop mcp: tool=screenshot level=ERROR module=other",
+        ]
+    );
+    assert!(!output.join("\n").contains("patient"));
+    assert_no_personal(&output);
+}
+
+#[test]
+fn names_an_inline_module_by_the_engine_module_it_lies_in() {
+    let output =
+        lines("2026-12-02T00:40:41Z  WARN agent_desktop_macos::system::screenshot::imp: waited\n");
+
+    assert_eq!(
+        output,
+        [
+            "agent-desktop mcp: tool=screenshot level=WARN module=agent_desktop_macos::system::screenshot"
+        ]
+    );
+}
+
+#[test]
+fn names_a_windows_panic_place_with_slashes() {
+    let output = lines(
+        "thread 'main' panicked at crates\\windows\\src\\system\\fixture\\test_support.rs:291:23:\n\
+         thread 'main' panicked at src\\mcp\\diagnostics.rs:10:5:\n",
+    );
+
+    assert_eq!(
+        output,
+        [
+            "agent-desktop mcp: tool=screenshot panic at=crates/windows/src/system/fixture/test_support.rs:291:23",
+            "agent-desktop mcp: tool=screenshot panic at=src/mcp/diagnostics.rs:10:5",
+        ]
+    );
+}
+
+#[test]
+fn lists_this_engines_sources_sorted_for_lookup() {
+    for list in [sources::SOURCE_FILES, sources::MODULES] {
+        assert!(list.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+    assert!(sources::SOURCE_FILES.contains(&"src/mcp/diagnostics.rs"));
+    assert!(sources::SOURCE_FILES.contains(&"crates/macos/src/system/screenshot.rs"));
+    assert!(
+        !sources::SOURCE_FILES
+            .iter()
+            .any(|file| file.ends_with("_tests.rs"))
+    );
+    assert!(sources::MODULES.contains(&"agent_desktop::mcp::diagnostics"));
+    assert!(sources::MODULES.contains(&"agent_desktop_macos::system::screenshot"));
+}
