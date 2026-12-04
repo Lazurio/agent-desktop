@@ -12,9 +12,12 @@ const UNBOUNDED: f64 = 1.0e9;
 
 /// The rectangle a clipping element clips by. SwiftUI reports a scroll area
 /// frame sized and offset by its content, so along an axis that has no scroll
-/// bar the frame says nothing about what is visible. Nothing scrolls out of
-/// view there, so that axis does not clip and the enclosing clips bound it. A
-/// scroll bar that was not read, or could not be, keeps the reported frame.
+/// bar the frame's leading edge says nothing about what is visible, and that
+/// side does not clip; the enclosing clips bound it. The frame still ends where
+/// the scroll area does, so content past its trailing edge stays clipped: a
+/// carousel with hidden indicators or an AppKit scroll view without a
+/// horizontal scroller draws nothing there. A scroll bar that was not read, or
+/// could not be, keeps the reported frame.
 pub(crate) fn clip_bounds(
     role: &str,
     bounds: Option<Rect>,
@@ -26,10 +29,10 @@ pub(crate) fn clip_bounds(
         return Some(clip);
     }
     if horizontal_bar == Some(false) {
-        (clip.x, clip.width) = (-UNBOUNDED, 2.0 * UNBOUNDED);
+        (clip.x, clip.width) = (-UNBOUNDED, clip.x + clip.width + UNBOUNDED);
     }
     if vertical_bar == Some(false) {
-        (clip.y, clip.height) = (-UNBOUNDED, 2.0 * UNBOUNDED);
+        (clip.y, clip.height) = (-UNBOUNDED, clip.y + clip.height + UNBOUNDED);
     }
     Some(clip)
 }
