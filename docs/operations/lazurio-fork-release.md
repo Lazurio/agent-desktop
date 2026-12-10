@@ -69,8 +69,9 @@ uvidí. Výměnu, kterou někdo hned vrátí, nepozná, a vyměněný proces mů
 z ukončované skupiny procesů odejít. Vyměnit soubor může jen vlastník nebo
 root, tedy někdo, kdo už má práva člověka, a proto je to přijaté omezení
 (Lazurio/agent-desktop#30). Spustit přesně zkontrolovaný soubor přes jeho
-deskriptor macOS neumí: `posix_spawn` cesty `/dev/fd/N` skončí `EACCES`
-(macOS 26.6.2, soubor otevřený `O_RDONLY` i `O_EXEC`). Spuštění pozastaveného
+deskriptor se nepodařilo: na macOS 26.6.2 (arm64) skončil `posix_spawn` cesty
+`/dev/fd/N` chybou `EACCES`, ať byl soubor otevřený `O_RDONLY`, nebo `O_EXEC`.
+Jiné způsoby ani jiné verze macOS ten pokus neověřoval. Spuštění pozastaveného
 pomocníka s kontrolou běžícího obrazu by okno zavřelo, ale přineslo by nový
 způsob selhání, totiž pozastavené pomocníky po pádu enginu. Riziko dál zmenší
 soukromá kopie pomocníka, kterou engine dostane od aplikace přes
