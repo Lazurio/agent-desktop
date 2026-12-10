@@ -57,6 +57,21 @@ pomocnou binárku pod jméno s příponou cíle a musí skončit chybou nalezen�
 archivu před nahráním a CI forku na každém kandidátovi (joby `Test` a `Test
 (Windows)`).
 
+Pomocnou binárku engine ověřuje podle cesty. `discover` přečte identitu
+souboru (zařízení, inode, vlastníka, práva, jediný odkaz, ACL a každou
+nadřazenou složku) a odmítne cestu, kam smí zapisovat někdo jiný než vlastník
+nebo root. Mezi touto kontrolou a spuštěním ale zůstává okno: engine spustí
+soubor podle cesty a identitu ověří znovu až po startu. Soubor vyměněný v tom
+okně tedy poběží, než ho druhá kontrola zastaví. Vyměnit ho může jen vlastník
+nebo root, tedy někdo, kdo už má práva člověka, a proto je to přijaté omezení
+(Lazurio/agent-desktop#30). Spustit přesně zkontrolovaný soubor přes jeho
+deskriptor macOS neumí: `posix_spawn` cesty `/dev/fd/N` skončí `EACCES`
+(macOS 26.6.2, soubor otevřený `O_RDONLY` i `O_EXEC`). Spuštění pozastaveného
+pomocníka s kontrolou běžícího obrazu by okno zavřelo, ale přineslo by nový
+způsob selhání, totiž pozastavené pomocníky po pádu enginu. Riziko dál zmenší
+soukromá kopie pomocníka, kterou engine dostane od aplikace přes
+`AGENT_DESKTOP_MACOS_HELPER_PATH` (Lazurio/lazurio-app#107).
+
 Jediný dnešní konzument, utilita Lazurio Agent Desktop, staví engine ze zdroje
 (`scripts/build-engine.sh`) a binárky kopíruje jako sidecary Tauri do
 `src-tauri/binaries/<název>-<target triple>`. Tauri při balení příponu cíle
