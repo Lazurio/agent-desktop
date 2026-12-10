@@ -59,8 +59,8 @@ archivu před nahráním a CI forku na každém kandidátovi (joby `Test` a `Tes
 
 Pomocnou binárku engine ověřuje podle cesty. `discover` přečte identitu
 souboru (zařízení, inode, vlastníka, práva, jediný odkaz, ACL a každou
-nadřazenou složku) a odmítne cestu, v níž by soubor mohl vyměnit někdo jiný
-než vlastník nebo root. Složku, kam smí zapisovat i ostatní, přijme jen se
+nadřazenou složku) a odmítne cestu, v níž by soubor nebo některou nadřazenou
+složku mohl vyměnit někdo jiný než vlastník nebo root. Složku, kam smí zapisovat i ostatní, přijme jen se
 sticky bitem, protože v ní cizí účet soubor jiného vlastníka přejmenovat ani
 smazat nemůže. Mezi touto kontrolou a spuštěním ale zůstává okno: engine
 spustí soubor podle cesty a identitu ověří znovu až po startu. Soubor vyměněný
