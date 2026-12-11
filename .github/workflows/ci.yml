@@ -79,7 +79,10 @@ jobs:
 
   test:
     name: Test
-    runs-on: macos-latest
+    # Lazurio: pull requests and candidates on macos-15, whose runners are there; after a merge
+    # to main the same job runs on macos-26, the system people run, and holds up nothing, since
+    # its runners are often busy (agent-desktop#33, the Lazurio App's pattern of lazurio-app-v2#34).
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -758,7 +761,10 @@ jobs:
   #     documented ErrPermDenied for ad_check_permissions
   ffi-panic-guard:
     name: FFI Panic Guard (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
+    # Lazurio: `macos` is macos-15, or macos-26 after a merge to main, as for Test above.
+    runs-on: >-
+      ${{ matrix.runner != 'macos' && matrix.runner
+      || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'macos-26' || 'macos-15') }}
     timeout-minutes: ${{ matrix.target == 'aarch64-apple-darwin' && 30 || 20 }}
     permissions:
       contents: read
@@ -768,9 +774,9 @@ jobs:
         include:
           # Lazurio: only the shipped targets (docs/operations/lazurio-fork-release.md).
           - target: aarch64-apple-darwin
-            runner: macos-latest
+            runner: macos
           - target: x86_64-apple-darwin
-            runner: macos-latest
+            runner: macos
           - target: x86_64-pc-windows-msvc
             runner: windows-latest
     steps:
