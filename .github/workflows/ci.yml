@@ -79,9 +79,10 @@ jobs:
 
   test:
     name: Test
-    # Lazurio: pull requests and candidates on macos-15, whose runners are there; after a merge
-    # to main the same job runs on macos-26, the system people run, and holds up nothing, since
-    # its runners are often busy (agent-desktop#33, the Lazurio App's pattern of lazurio-app-v2#34).
+    # Lazurio: macos-15, whose runners are there, for every run but a push to main; a push to main
+    # (a merge) runs the same job on macos-26, the system people run, where it holds up nothing,
+    # since its runners are often busy (agent-desktop#33, as in lazurio-app-v2#34). The build cache
+    # is kept per image, so a pull request never builds on main's macos-26 objects.
     runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 30
     permissions:
@@ -111,10 +112,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/
-          key: ${{ runner.os }}-build-ci-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'src/Cargo.toml') }}-${{ hashFiles('crates/**/*.rs', 'src/**/*.rs', 'tests/**/*.rs') }}
+          key: ${{ runner.os }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'macos-26' || 'macos-15' }}-build-ci-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'src/Cargo.toml') }}-${{ hashFiles('crates/**/*.rs', 'src/**/*.rs', 'tests/**/*.rs') }}
           restore-keys: |
-            ${{ runner.os }}-build-ci-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'src/Cargo.toml') }}-
-            ${{ runner.os }}-build-ci-
+            ${{ runner.os }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'macos-26' || 'macos-15' }}-build-ci-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'src/Cargo.toml') }}-
+            ${{ runner.os }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'macos-26' || 'macos-15' }}-build-ci-
 
       - name: Check dependency isolation
         run: |
@@ -761,7 +762,7 @@ jobs:
   #     documented ErrPermDenied for ad_check_permissions
   ffi-panic-guard:
     name: FFI Panic Guard (${{ matrix.target }})
-    # Lazurio: `macos` is macos-15, or macos-26 after a merge to main, as for Test above.
+    # Lazurio: `macos` is macos-15, or macos-26 on a push to main, as for Test above.
     runs-on: >-
       ${{ matrix.runner != 'macos' && matrix.runner
       || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'macos-26' || 'macos-15') }}
