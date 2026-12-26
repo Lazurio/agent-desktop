@@ -144,8 +144,13 @@ release tagu, nebo archiv podle digestu SHA-256.
 Tento postup čeká na samostatné povolení a ověření. Do té doby platí
 dosavadní mandáty. Zastoupení nemění oprávnění ke spuštění vydání.
 
-Před aktivací ověřte v izolovaném testu, že dva pověření zakladatelé mohou
-jeden druhému schválit vydání v obou směrech a že každý vlastní pokus selže.
+Před aktivací ověřte v izolovaném testu i situaci, kdy je dostupný jediný
+zakladatel. Pokud vydání připravil a spustil tým v rámci vlastního mandátu,
+stačí rozhodnutí tohoto zakladatele a nezávislý technický posudek stejné
+revize. Ten může dát i oprávněný odborný agent, pokud to pravidla cíle
+dovolují. Další zakladatel rozhodnutí nepotvrzuje. Ověřte také vzájemné
+zastoupení v obou směrech a odmítnutí každého vlastního pokusu.
+
 V prostředí `lazurio-agent-desktop-release` poté ověřte všechna dosavadní
 schválená konta a přímé účty všech tří zakladatelů podle ID, pouze větev
 `main`, `prevent_self_review: true` a `can_admins_bypass: false`.
