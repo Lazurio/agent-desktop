@@ -144,15 +144,17 @@ release tagu, nebo archiv podle digestu SHA-256.
 Tento postup čeká na samostatné povolení a ověření. Do té doby platí
 dosavadní mandáty. Zastoupení nemění oprávnění ke spuštění vydání.
 
-Před aktivací ověřte v izolovaném testu i situaci, kdy je dostupný jediný
-zakladatel. Pokud vydání připravil a spustil tým v rámci vlastního mandátu,
-stačí rozhodnutí tohoto zakladatele a nezávislý technický posudek stejné
-revize. Ten může dát i oprávněný odborný agent, pokud to pravidla cíle
-dovolují. Další zakladatel rozhodnutí nepotvrzuje. Ověřte také vzájemné
-zastoupení v obou směrech a odmítnutí každého vlastního pokusu.
+Při rozhodnutí a před každým použitím souhlasu ověřte na GitHubu roli
+Vlastníka Organizace, které patří repozitář. Nezávisle doložte, že účet
+patří člověku. Samotný typ `User` nestačí. Při neúplných údajích zastavte.
+Nový Vlastník rozhoduje až od jmenování. Po odebrání role souhlas nepoužijte.
 
-V prostředí `lazurio-agent-desktop-release` poté ověřte všechna dosavadní
-schválená konta a přímé účty všech tří zakladatelů podle ID, pouze větev
+Před aktivací v izolaci ověřte, že vydání připravené a spuštěné nezávislým
+týmem může schválit jediný dostupný Vlastník. Otestujte i odmítnutí vlastní
+práce a schválení po odebrání role.
+V prostředí `lazurio-agent-desktop-release` ověřte účty aktuálních lidských
+Vlastníků a zvlášť dosavadní technické účty. Technický účet nemůže
+nahradit rozhodnutí Vlastníka. Povolte pouze větev
 `main`, `prevent_self_review: true` a `can_admins_bypass: false`.
 Bez doložené nezávislé technické kontroly stejného commitu vydání zastavte.
 GitHubu stačí jeden schvalovatel, takže samotný zelený běh obě rozhodnutí
@@ -161,10 +163,10 @@ nedokládá.
 U každého pokusu ověřte v důvěryhodném záznamu repozitář, verzi, zdrojový
 SHA, ID běhu a číslo pokusu. Zjistěte, kdo vydání zadal, spustil a případně
 opakoval (`actor` a `triggering_actor`), včetně lidí za účty agentů.
-Rozhodnout může jeden nezávislý zakladatel. Nikdo nesmí schválit vlastní
+Rozhodnout může jeden nezávislý Vlastník. Nikdo nesmí schválit vlastní
 práci ani vydání, které zadal, spustil nebo opakoval, ani jiným účtem.
 Agent může schválení provést pouze na výslovný doložený pokyn tohoto
-zakladatele ke konkrétnímu vydání. Při nejasné identitě, změně revize nebo
+Vlastníka ke konkrétnímu vydání. Při nejasné identitě, změně revize nebo
 novém pokusu bez nového ověření neschvalujte. Zachovejte všechny další
 kontroly vydání.
 
